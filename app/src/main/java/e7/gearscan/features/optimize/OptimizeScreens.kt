@@ -132,15 +132,16 @@ private fun NoBox(graph: AppGraph) {
 @Composable
 fun HeroSubtitle(graph: AppGraph, h: OwnedHero, text: String) {
     Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-        ArtifactIcon(graph, graph.content.content.artifact(graph.heroes.config(h.id).artifact ?: graph.heroes.request(h.id).artifact), 18.dp)
+        ArtifactIcon(graph, graph.content.content.artifact(graph.heroes.config(h.id).artifactCode(graph.heroes.request(h.id).artifact)), 18.dp)
         Text(text, style = zen(12.sp, FontWeight.Medium, C.muted), maxLines = 3, overflow = TextOverflow.Ellipsis)
     }
 }
 
 fun heroSubtitle(graph: AppGraph, h: OwnedHero): String {
     val cfg = graph.heroes.config(h.id)
-    val art = graph.content.content.artifact(cfg.artifact ?: graph.heroes.request(h.id).artifact)
-    return (art?.let { "${it.name} +30" } ?: "Artifact +30") + " · full imprint, always"
+    val art = graph.content.content.artifact(cfg.artifactCode(graph.heroes.request(h.id).artifact))
+    return if (cfg.maxBonuses) (art?.let { "${it.name} +30" } ?: "No artifact") + " · max planning"
+    else (art?.let { "${it.name} ${cfg.artifactLevel?.let { n -> "+$n" } ?: "(level?)"}" } ?: "Artifact not confirmed") + " · actual mode"
 }
 
 @Composable
@@ -709,3 +710,4 @@ fun GhostBuildScreen(graph: AppGraph) {
 }
 
 private fun set(graph: AppGraph, it: Item) = graph.content.content.set(it.set)?.name ?: it.set
+

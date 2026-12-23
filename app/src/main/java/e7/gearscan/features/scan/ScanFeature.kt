@@ -112,7 +112,7 @@ class ScanFeature(ctx: FeatureContext, private val settings: SettingsFeature, pr
         replaceBox(nb)
         lastScan = System.currentTimeMillis()
         events.boxChanged(old, nb)
-        boxFile.write(text)
+        boxFile.write(nb.toText())
         ctx.rev.bump()
         ctx.store.saveNow()
         events.imported()
@@ -261,6 +261,29 @@ class ScanFeature(ctx: FeatureContext, private val settings: SettingsFeature, pr
 
     fun exportGear(): Pair<Uri, String>? = box?.let { export("gear.txt", it.toText()) }
 
+    fun exportDiagnostic(): Pair<Uri, String>? = box?.json?.optJSONObject("e7gearDiagnostic")?.let { export("e7gear-diagnostic.json", it.toString(2)) }
+
+    /** A level correction must come from the player, never from an unknown code family. */
+    fun confirmRecoveredLevel(id: Long, level: Int) {
+        if (level !in 0..100) return
+        val old = box ?: return
+        val json = JSONObject(old.toText())
+        val items = json.optJSONArray("items") ?: return
+        val item = (0 until items.length()).mapNotNull { items.optJSONObject(it) }.firstOrNull {
+            it.optLong("id", it.optLong("ingameId")) == id && it.optBoolean("e7gearRecoveredMain")
+        } ?: return
+        item.put("level", level)
+        item.put("e7gearLevelConfirmed", level > 0)
+        ctx.work.cancelAll()
+        ctx.platform.stopOverlay(onlyWhenTracking = true)
+        val nb = Box(json)
+        replaceBox(nb)
+        events.boxReplacing()
+        events.boxChanged(old, nb)
+        events.boxAdopted(nb)
+        commit()
+    }
+
     fun readUri(uri: Uri): String? = ctx.platform.read(uri)
 
     fun scannedLabelOf(at: Long): String {
@@ -288,3 +311,4 @@ class ScanFeature(ctx: FeatureContext, private val settings: SettingsFeature, pr
         val DIFF: Codec<ScanDiff?> = Codecs.nullable(Codecs.obj<ScanDiff>({ it.toJson() }, { ScanDiff.fromJson(it)!! }))
     }
 }
+

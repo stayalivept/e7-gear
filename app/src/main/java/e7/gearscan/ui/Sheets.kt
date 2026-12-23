@@ -532,23 +532,64 @@ private fun BonusSheet(graph: AppGraph, heroId: Long) {
     var more by remember { mutableStateOf(false) }
     SheetBody("Bonus stats", trailing = { Text(graph.heroes.heroName(h), style = zen(12.sp, color = C.muted)) },
         button = "Save", onButton = { graph.store.saveNow(); graph.nav.sheet = null }) {
-        Text("Artifact", style = zen(13.sp))
-        val art = graph.content.content.artifact(cfg.artifact ?: graph.heroes.request(heroId).artifact)
+        SectionTitle("Calculation mode")
+        Segmented(listOf("Actual", "Max planning"), if (cfg.maxBonuses) 1 else 0) {
+            cfg.maxBonuses = it == 1; graph.rev.bump()
+        }
+        Text(if (cfg.maxBonuses) "Planning: full self imprint, +30 artifact and max EE (unless set manually)." else
+            "Actual: no bonuses are guessed. Scan imprint is used only when its mode and full rank are recognized. Set missing values below.", style = zen(11.sp, FontWeight.Medium, C.muted))
+        SectionTitle("Artifact")
+        val art = graph.content.content.artifact(cfg.artifactCode(graph.heroes.request(heroId).artifact))
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).border(2.5.dp, C.edge, RoundedCornerShape(12.dp))
             .tap { graph.nav.sheet = Sheet(SheetKind.ARTIFACT, heroId, back = SheetKind.BONUS) }.padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             ArtifactIcon(graph, art, 30.dp)
-            Text(art?.name ?: "None (from preset)", style = zen(13.sp), modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("+30", style = zen(11.sp), modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(C.paper).padding(horizontal = 6.dp, vertical = 2.dp))
+            Text(art?.name ?: if (cfg.maxBonuses) "None (from preset)" else "Select equipped artifact", style = zen(13.sp), modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(if (cfg.maxBonuses) "+30" else cfg.artifactLevel?.let { "+$it" } ?: "?", style = zen(11.sp), modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(C.paper).padding(horizontal = 6.dp, vertical = 2.dp))
             ChevronSlot(true)
         }
-        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(C.paper).padding(10.dp)) {
-            Text("Artifact +30 and full imprint are always applied, so builds compare fairly.", style = zen(11.sp, FontWeight.Medium))
+        if (!cfg.maxBonuses) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Actual level (0–30)", style = zen(12.sp), modifier = Modifier.weight(1f))
+                NumBox(cfg.artifactLevel?.toDouble() ?: Double.NaN, false, Modifier.width(72.dp)) { x ->
+                    cfg.artifactLevel = x.takeIf { it.isFinite() && it >= 0 && it <= 30 && it == kotlin.math.floor(it) }?.toInt(); graph.rev.bump()
+                }
+            }
+            Text("At +30, the selected artifact's catalogue stats are used. At other levels enter its exact ATK/HP/DEF from the game; blanks contribute zero. Explicit values override catalogue stats.", style = zen(11.sp, FontWeight.Medium, C.muted))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("ATK", "HP", "DEF").forEachIndexed { index, label ->
+                    Column(Modifier.weight(1f)) {
+                        Text(label, style = zen(11.sp))
+                        NumBox(cfg.artifactStats[index], false, Modifier.fillMaxWidth()) { x -> cfg.artifactStats[index] = x; graph.rev.bump() }
+                    }
+                }
+            }
+            SectionTitle("Memory imprint")
+            val imprintMode = when (h.imprintMode) {
+                e7.gearscan.data.ImprintMode.LOCKED -> "Locked / none"
+                e7.gearscan.data.ImprintMode.TEAM -> "Team · ${h.imprintLabel} (no self bonus)"
+                e7.gearscan.data.ImprintMode.SELF -> "Self · ${h.imprintLabel}"
+                else -> "Unconfirmed · ${h.imprintLabel}"
+            }
+            Text("Scan: $imprintMode", style = zen(13.sp))
+            val imprint = g?.imprintType
+            if (g != null && imprint != null) {
+                val pct = imprint.endsWith("_rate") || imprint in listOf("cri", "cri_dmg", "acc", "res")
+                val factor = if (pct) 100.0 else 1.0
+                Text("Applied: ${fmtNum(cfg.exactImprint(g, h) * factor)} ${eeLabel(imprint)}", style = zen(11.sp, FontWeight.Medium, C.muted))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Exact self bonus (blank = auto; 0 = none)", style = zen(12.sp), modifier = Modifier.weight(1f))
+                    NumBox(cfg.imprintOverride?.times(factor) ?: Double.NaN, false, Modifier.width(78.dp)) { x -> cfg.imprintOverride = x.takeIf { it.isFinite() }?.div(factor); graph.rev.bump() }
+                }
+                if (h.imprintMode == e7.gearscan.data.ImprintMode.UNKNOWN || (h.imprintMode == e7.gearscan.data.ImprintMode.SELF && h.imprintRank != 7))
+                    Text("This rank/mode needs manual confirmation; no self bonus is assumed.", style = zen(11.sp, FontWeight.Medium, C.red))
+            }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Stars", style = zen(12.sp))
-                Segmented(listOf("6★", "5★"), if (cfg.stars == 5) 1 else 0) { cfg.stars = if (it == 1) 5 else 6; graph.rev.bump() }
+                if (cfg.maxBonuses) Segmented(listOf("6★", "5★"), if (cfg.stars == 5) 1 else 0) { cfg.stars = if (it == 1) 5 else 6; graph.rev.bump() }
+                else Text("${h.stars}★ · Awakening ${h.awakening ?: "?"}/6 (scan)", style = zen(12.sp))
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Exclusive equip.", style = zen(12.sp))
@@ -556,11 +597,22 @@ private fun BonusSheet(graph: AppGraph, heroId: Long) {
                 if (ee == null) Text("None for this hero", style = zen(12.sp, FontWeight.Medium, C.muted), modifier = Modifier.padding(top = 8.dp))
                 else {
                     val pct = ee.first != "speed"
-                    val v = cfg.eeValue ?: ee.second
+                    val v = cfg.eeValue ?: if (cfg.maxBonuses) ee.second else 0.0
                     NumBox(if (pct) v * 100 else v, false, Modifier.fillMaxWidth()) { x ->
                         cfg.eeValue = if (x.isNaN()) null else if (pct) x / 100 else x; graph.rev.bump()
                     }
                     Text(eeLabel(ee.first), style = zen(10.sp, FontWeight.Medium, C.muted))
+                }
+            }
+        }
+        if (!cfg.maxBonuses) {
+            SectionTitle("Base stats (optional correction)")
+            Text("Catalogue assumes a max-level, fully developed hero. For exact values, enter the game's base stats (without the orange bonuses). Especially check incomplete awakening or Specialty Change runes. Blanks use the catalogue.", style = zen(11.sp, FontWeight.Medium, C.muted))
+            val labels = listOf("ATK", "HP", "DEF", "SPD", "CR %", "CD %", "EFF %", "RES %")
+            CardGrid(labels.indices.toList(), columns = 4) { index, cell ->
+                Column(cell) {
+                    Text(labels[index], style = zen(10.sp, color = C.muted))
+                    NumBox(cfg.baseOverride[index], false, Modifier.fillMaxWidth()) { x -> cfg.baseOverride[index] = x; graph.rev.bump() }
                 }
             }
         }
@@ -596,7 +648,10 @@ private fun ArtifactSheet(graph: AppGraph, sheet: Sheet) {
     var stars by remember { mutableIntStateOf(0) }
     val cfg = graph.heroes.config(heroId)
     val fromPreset = graph.content.content.artifact(graph.heroes.request(heroId).artifact)
-    fun pick(code: String?) { cfg.artifact = code; graph.rev.bump(); graph.store.saveNow(); graph.nav.sheet = sheet.back?.let { Sheet(it, heroId) } }
+    fun pick(code: String?) {
+        if (cfg.artifact != code) { cfg.artifactLevel = null; cfg.artifactStats.fill(Double.NaN) }
+        cfg.artifact = code; graph.rev.bump(); graph.store.saveNow(); graph.nav.sheet = sheet.back?.let { Sheet(it, heroId) }
+    }
     SheetBody("Artifact", trailing = { Text(graph.heroes.heroName(h), style = zen(12.sp, color = C.muted)) }) {
         NameFilter(q, "Artifact") { q = it }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -610,8 +665,8 @@ private fun ArtifactSheet(graph: AppGraph, sheet: Sheet) {
             horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             ArtifactIcon(graph, fromPreset, 32.dp)
             Column(Modifier.weight(1f)) {
-                Text("Use the preset's artifact", style = zen(13.sp, color = if (cfg.artifact == null) C.deepPink else C.blue))
-                Text(fromPreset?.name ?: "The preset names none", style = zen(10.sp, FontWeight.Medium, C.muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(if (cfg.maxBonuses) "Use the preset's artifact" else "No artifact selected", style = zen(13.sp, color = if (cfg.artifact == null) C.deepPink else C.blue))
+                Text(if (cfg.maxBonuses) fromPreset?.name ?: "The preset names none" else "No auto bonus in actual mode", style = zen(10.sp, FontWeight.Medium, C.muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Box(Modifier.size(16.dp)) { if (cfg.artifact == null) CheckMark(16.dp, C.deepPink) }
         }
@@ -799,3 +854,4 @@ private fun HeroPickSheet(graph: AppGraph, sheet: Sheet) {
             }
     }
 }
+

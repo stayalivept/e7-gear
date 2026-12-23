@@ -26,6 +26,16 @@ class Box(
                     o.optString("code"),
                     o.optString("name", o.optString("code")),
                     o.optInt("stars", o.optInt("g", 0)),
+                    o.optInt("awaken", o.optInt("z", -1)).takeIf { it in 0..6 },
+                    o.optInt("d", -1).takeIf { it in 1..7 },
+                    // Only the observed scan encodings are classified; unknown codes require a manual value.
+                    when {
+                        (!o.has("d") || o.isNull("d") || o.optInt("d", -1) == 0) && o.optInt("opt", -1) in setOf(1, 100001, 110001, 110021) -> ImprintMode.LOCKED
+                        o.optInt("d", -1) !in 1..7 -> ImprintMode.UNKNOWN
+                        o.optInt("opt", -1) == 110021 -> ImprintMode.SELF
+                        o.optInt("opt", -1) in setOf(100001, 110001) -> ImprintMode.TEAM
+                        else -> ImprintMode.UNKNOWN
+                    },
                 )
             }
     }
@@ -212,3 +222,4 @@ class ScanDiff(
             }
     }
 }
+

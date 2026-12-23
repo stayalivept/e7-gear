@@ -119,4 +119,22 @@ class FribbelsConvertTest {
         assertEquals(1, r.unread.length())
         assertEquals(0, r.recoveredMain)
     }
+    @Test
+    fun diagnosticCountsExcludedRecordsWithoutRawPrivateValues() {
+        val artifact = JSONObject().put("code", "a0001").put("p", 99).put("level", 16)
+            .put("id", 123456789).put("token", "DO_NOT_EXPORT")
+        val valid = gear(1).put("mainStatValue", 0.65)
+        val r = Fribbels.convert(response(valid, artifact))
+        val diag = r.toBoxJson().getJSONObject("e7gearDiagnostic")
+        assertEquals(1, diag.getInt("excludedNoSet"))
+        assertEquals(1, diag.getInt("imported"))
+        val candidate = diag.getJSONArray("artifactCandidates").getJSONObject(0)
+        assertEquals("a0001", candidate.getString("code"))
+        assertEquals(16, candidate.getInt("level"))
+        assertEquals("c0000", candidate.getString("ownerHeroCode"))
+        assertFalse(candidate.has("id"))
+        assertFalse(diag.toString().contains("123456789"))
+        assertFalse(diag.toString().contains("DO_NOT_EXPORT"))
+    }
 }
+

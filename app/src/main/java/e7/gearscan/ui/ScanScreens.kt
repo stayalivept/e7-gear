@@ -247,7 +247,7 @@ fun ScanDataScreen(graph: AppGraph) {
                 }
             }
         }
-        ScanImportWarning(box)
+        ScanImportWarning(graph, box)
         Card(shadow = null, radius = 14.dp, border = 2.dp) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -269,6 +269,9 @@ fun ScanDataScreen(graph: AppGraph) {
             // saved straight to Downloads; sharing is an extra the toast offers, not a sheet in the way
             DataRow("Export gear.txt", "Fribbels format, for desktop tools · saved to Downloads/E7GearScan", box != null) {
                 graph.scan.exportGear()?.let { (uri, name) -> graph.messages.showToast("Saved $name to Downloads/E7GearScan", "Share") { share(uri, "text/plain") } }
+            }
+            DataRow("Export scan diagnostics", "Counts and possible artifact fields only · no login traffic", box?.json?.has("e7gearDiagnostic") == true) {
+                graph.scan.exportDiagnostic()?.let { (uri, name) -> graph.messages.showToast("Saved $name to Downloads/E7GearScan", "Share") { share(uri, "application/json") } }
             }
             DataRow("Back up everything", "Heroes, builds, tiers, settings · saved to Downloads/E7GearScan", true) {
                 val (uri, name) = graph.scan.export("e7gear-backup.json", graph.scan.backupText())
@@ -454,7 +457,7 @@ fun ScanResultScreen(graph: AppGraph) {
             Text(claims(if (graph.scan.decodeSec > 0) "Decoded in ${graph.scan.decodeSec} s · saved on this phone" else "Saved on this phone"),
                 style = zen(11.sp, FontWeight.Medium, C.muted))
         }
-        ScanImportWarning(box)
+        ScanImportWarning(graph, box)
         Card(shadow = null, radius = 14.dp, border = 2.dp, padding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
             ListRow({ graph.nav.tab(Screen.Gear) }, Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
                 Text("Gear", style = zen(14.sp))
@@ -484,16 +487,29 @@ fun ScanResultScreen(graph: AppGraph) {
 }
 
 @Composable
-private fun ScanImportWarning(box: e7.gearscan.data.Box?) {
-    val info = box?.json?.optJSONObject("e7gearImport") ?: return
+private fun ScanImportWarning(graph: AppGraph, box: e7.gearscan.data.Box?) {
+    if (box == null) return
+    val info = box.json.optJSONObject("e7gearImport") ?: return
     val unread = info.optJSONArray("unread")?.length() ?: 0
     val recovered = info.optInt("recoveredMain")
     if (unread == 0 && recovered == 0) return
+    val rawItems = box.json.optJSONArray("items")
+    val recoveredIds = if (rawItems == null) emptySet() else (0 until rawItems.length()).mapNotNull { rawItems.optJSONObject(it) }
+        .filter { it.optBoolean("e7gearRecoveredMain") }.map { it.optLong("id", it.optLong("ingameId")) }.toSet()
     Card(shadow = null, radius = 14.dp, border = 2.dp) {
         if (recovered > 0) {
             Text("Recovered main stats: $recovered", style = dela(15.sp))
-            Text("Computed at +15 from the original base stats using E7 Gear's existing rule. Verify these pieces in the game.",
+            Text("Computed at +15 from the original base stats. Compare the main and substats in the game, then confirm the visible level below. Do not select a guessed level.",
                 style = zen(12.sp, FontWeight.Medium, C.muted))
+            box.items.filter { it.id in recoveredIds }.forEach { item ->
+                ItemRow(graph, item)
+                Text(if (item.level == 0) "Level unknown" else "Level ${item.level} (verify in game)", style = zen(11.sp, FontWeight.Medium, C.muted))
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf(0, 80, 85, 88, 90).forEach { n ->
+                        Pill(if (n == 0) "?" else "$n", selected = item.level == n, onClick = { graph.scan.confirmRecoveredLevel(item.id, n) })
+                    }
+                }
+            }
         }
         if (unread > 0) {
             Text("Partial import: $unread unread pieces", style = dela(15.sp), color = C.red)
@@ -540,3 +556,4 @@ fun ItemRow(graph: AppGraph, it: Item, owner: String? = null) {
         }
     }
 }
+

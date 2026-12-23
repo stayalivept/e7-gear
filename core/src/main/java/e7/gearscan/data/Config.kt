@@ -44,6 +44,22 @@ class HeroConfig {
     var artifact: String? = null
     var stars = 6
     var eeValue: Double? = null
+    // Legacy callers may explicitly plan max development; the Android app defaults to actual mode.
+    var maxBonuses = true
+    /** Exact self-imprint bonus as a game value (fraction for %, flat otherwise). Null = scan/unknown. */
+    var imprintOverride: Double? = null
+    var artifactLevel: Int? = null
+    /** Exact displayed flat artifact ATK, HP, DEF. NaN = unavailable, not a guessed value. */
+    val artifactStats = DoubleArray(3) { Double.NaN }
+    /** Optional game base stats, before gear and bonuses, in Stat order. */
+    val baseOverride = DoubleArray(8) { Double.NaN }
+    fun artifactCode(preset: String?): String? = artifact ?: preset.takeIf { maxBonuses }
+    fun exactImprint(gh: GameHero, owned: OwnedHero?): Double = when {
+        maxBonuses -> gh.imprintValue
+        imprintOverride != null -> imprintOverride!!.takeIf { it.isFinite() && it >= 0.0 } ?: 0.0
+        owned != null && owned.imprintRank == 7 && owned.imprintMode == ImprintMode.SELF -> gh.imprintValue
+        else -> 0.0
+    }
     val bonus = DoubleArray(Bonus.entries.size)
     var request: Request? = null
     val saved = mutableListOf<SavedBuild>()
@@ -53,6 +69,11 @@ class HeroConfig {
             put("artifact", artifact ?: JSONObject.NULL)
             put("stars", stars)
             put("ee", eeValue ?: JSONObject.NULL)
+            put("maxBonuses", maxBonuses)
+            put("imprintOverride", imprintOverride ?: JSONObject.NULL)
+            put("artifactLevel", artifactLevel ?: JSONObject.NULL)
+            put("artifactStats", JSONArray(artifactStats.map { if (it.isFinite()) it else JSONObject.NULL }))
+            put("baseOverride", JSONArray(baseOverride.map { if (it.isFinite()) it else JSONObject.NULL }))
             put("bonus", JSONArray(bonus.toList()))
             request?.let { put("request", it.toJson()) }
             put("saved", JSONArray(saved.map { JSONObject().put("name", it.name).put("items", JSONArray(it.items)) }))
@@ -63,7 +84,13 @@ class HeroConfig {
             HeroConfig().apply {
                 artifact = o.optStringOrNull("artifact")
                 stars = o.optInt("stars", 6)
-                eeValue = if (o.isNull("ee")) null else o.optDouble("ee")
+                eeValue = if (o.isNull("ee")) null else o.optDouble("ee").takeIf { it.isFinite() }
+                // Restores of the previous app must not silently retain its max-imprint assumption.
+                maxBonuses = o.optBoolean("maxBonuses", false)
+                imprintOverride = o.optDouble("imprintOverride").takeIf { it.isFinite() && it >= 0.0 }
+                artifactLevel = o.optInt("artifactLevel", -1).takeIf { it in 0..30 }
+                o.optJSONArray("artifactStats")?.let { a -> for (i in artifactStats.indices) artifactStats[i] = a.optDouble(i).takeIf { it.isFinite() && it >= 0.0 } ?: Double.NaN }
+                o.optJSONArray("baseOverride")?.let { a -> for (i in baseOverride.indices) baseOverride[i] = a.optDouble(i).takeIf { it.isFinite() && it >= 0.0 } ?: Double.NaN }
                 o.optJSONArray("bonus")?.let { a -> for (i in 0 until minOf(a.length(), bonus.size)) bonus[i] = a.getDouble(i) }
                 request = o.optJSONObject("request")?.let(Request::fromJson)
                 o.optJSONArray("saved")?.let { a ->
@@ -229,3 +256,4 @@ class Request {
             }
     }
 }
+

@@ -88,11 +88,11 @@ class HeroesFeature(ctx: FeatureContext, private val contentFeature: ContentFeat
 
     fun faceOf(id: Long?): String? = id?.let(::hero)?.let(::face)
 
-    fun config(id: Long): HeroConfig = configs.getOrPut(id) { HeroConfig() }
+    fun config(id: Long): HeroConfig = configs.getOrPut(id) { HeroConfig().apply { maxBonuses = false } }
 
     fun request(id: Long): Request {
         val cfg = config(id)
-        return cfg.request ?: Request().also { cfg.request = it }
+        return cfg.request ?: Request().apply { if (!cfg.maxBonuses) { reforged = false; ghost = false } }.also { cfg.request = it }
     }
 
     fun setup(id: Long, excluded: Set<Long> = emptySet(), canTakeFrom: (Long) -> Boolean = { tier(it) < tier(id) }): Setup? {
@@ -117,7 +117,9 @@ class HeroesFeature(ctx: FeatureContext, private val contentFeature: ContentFeat
         ctx.store.saveNow()
     }
 
-    fun setupKey(id: Long): String = request(id).toJson().apply { remove("reviewed") }.toString() + config(id).artifact
+    fun setupKey(id: Long): String = request(id).toJson().apply { remove("reviewed") }.toString() +
+        config(id).toJson().apply { remove("request"); remove("saved") }.toString() +
+        hero(id)?.let { "${it.stars}:${it.awakening}:${it.imprintRank}:${it.imprintMode}" }
 
     fun ensurePresets(id: Long, force: Boolean = false) {
         val h = hero(id) ?: return
@@ -244,7 +246,7 @@ class HeroesFeature(ctx: FeatureContext, private val contentFeature: ContentFeat
     fun presetRequest(id: Long, p: Preset): Request? {
         val game = hero(id)?.let { gameHero(it) } ?: return null
         val cfg = config(id)
-        return Presets.toRequest(p, Calc.heroBase(game, cfg, cfg.artifact ?: p.artifact, content), null)
+        return Presets.toRequest(p, Calc.heroBase(game, cfg, cfg.artifactCode(p.artifact), content, hero(id)), null)
     }
 
     fun matchFor(id: Long, p: Preset): Match.Result? {
@@ -278,8 +280,8 @@ class HeroesFeature(ctx: FeatureContext, private val contentFeature: ContentFeat
         val h = hero(id) ?: return
         val game = gameHero(h) ?: return
         val cfg = config(id)
-        val hb = Calc.heroBase(game, cfg, cfg.artifact ?: p.artifact, content)
-        cfg.request = Presets.toRequest(p, hb, cfg.request, tab, auto)
+        val hb = Calc.heroBase(game, cfg, cfg.artifactCode(p.artifact), content, h)
+        cfg.request = Presets.toRequest(p, hb, request(id), tab, auto)
         ctx.rev.bump()
         ctx.store.saveNow()
     }
@@ -288,7 +290,7 @@ class HeroesFeature(ctx: FeatureContext, private val contentFeature: ContentFeat
         val h = hero(id) ?: return
         val game = gameHero(h) ?: return
         val cfg = config(id)
-        cfg.request = role.request(Calc.heroBase(game, cfg, cfg.artifact, content), cfg.request)
+        cfg.request = role.request(Calc.heroBase(game, cfg, cfg.artifact, content, h), request(id))
         ctx.rev.bump()
         ctx.store.saveNow()
     }
@@ -453,3 +455,4 @@ class HeroesFeature(ctx: FeatureContext, private val contentFeature: ContentFeat
             )
     }
 }
+

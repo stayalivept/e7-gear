@@ -21,8 +21,10 @@ object Fribbels {
         val heroes: JSONArray,
         val unread: JSONArray,
         val recoveredMain: Int,
+        val diagnostic: JSONObject = JSONObject(),
     ) {
         fun toBoxJson(): JSONObject = JSONObject().put("items", items).put("heroes", heroes).apply {
+            put("e7gearDiagnostic", diagnostic)
             if (unread.length() > 0 || recoveredMain > 0) {
                 put("e7gearImport", JSONObject().put("unread", unread).put("recoveredMain", recoveredMain))
             }
@@ -87,7 +89,38 @@ object Fribbels {
             }
             heroes.put(u)
         }
-        return Result(items, heroes, unread, recoveredMain)
+        return Result(items, heroes, unread, recoveredMain, diagnostic(resp, heroes, items.length(), unread.length()))
+    }
+
+    /** Local, deliberately restricted diagnostic. No capture, account ID, raw record or arbitrary string value. */
+    private fun diagnostic(resp: JSONObject, heroes: JSONArray, imported: Int, unread: Int): JSONObject {
+        fun keys(o: JSONObject): List<String> = o.keys().asSequence().filter { it.matches(Regex("[A-Za-z_][A-Za-z0-9_]{0,35}")) }.sorted().toList()
+        fun records(a: JSONArray?): List<JSONObject> = if (a == null) emptyList() else (0 until a.length()).mapNotNull { a.optJSONObject(it) }
+        val data = records(resp.optJSONArray("data"))
+        val excluded = data.filter { !it.has("f") || it.isNull("f") || it.opt("f") == "" }
+        val shapes = JSONObject()
+        excluded.groupingBy { keys(it).joinToString(",") }.eachCount().entries.sortedByDescending { it.value }.take(30)
+            .forEach { shapes.put(it.key, it.value) }
+        val counts = JSONObject()
+        keys(resp).forEach { k -> resp.optJSONArray(k)?.let { counts.put(k, it.length()) } }
+        val ownerCodes = records(heroes).associate { it.optString("id") to it.optString("code") }
+        val candidates = JSONArray()
+        (excluded + records(resp.optJSONArray("artifacts"))).take(2000).forEach { r ->
+            val code = r.optString("code")
+            if (code.matches(Regex("a[0-9]{3,6}"))) {
+                val c = JSONObject().put("code", code)
+                ownerCodes[r.optString("p")]?.takeIf { it.matches(Regex("c[0-9]{3,6}")) }?.let { c.put("ownerHeroCode", it) }
+                // Only bounded, named numeric level/exp fields. Keep their source names; do not infer a level from exp.
+                listOf("level", "lv", "enhance", "e", "exp", "g").forEach { k ->
+                    val n = r.optDouble(k)
+                    if (n.isFinite() && n >= 0.0 && n <= 10000000.0) c.put(k, n)
+                }
+                candidates.put(c)
+            }
+        }
+        return JSONObject().put("schema", 1).put("arrayCounts", counts)
+            .put("gearRecords", data.size - excluded.size).put("imported", imported).put("unread", unread)
+            .put("excludedNoSet", excluded.size).put("excludedShapes", shapes).put("artifactCandidates", candidates)
     }
 
     private val STAT = mapOf(
@@ -203,5 +236,6 @@ object Fribbels {
         if (modified) put("modified", true)
     }
 
-    private fun JSONArray.objects() = (0 until length()).map { getJSONObject(it) }
+    private fun JSONArray.objects() = (0 until length()).mapNotNull { optJSONObject(it) }
 }
+

@@ -21,7 +21,7 @@ android {
     ndkVersion = "29.0.14206865"
 
     defaultConfig {
-        applicationId = "e7.gearscan.nanfix"
+        applicationId = "e7.gearscan.fidelity"
         minSdk = 29
         targetSdk = 34
         versionCode = versionParts[0] * 10000 + versionParts[1] * 100 + versionParts[2]
@@ -139,3 +139,4 @@ dependencies {
 
 // lint errors (e.g. an API used without its permission) block release APKs
 afterEvaluate { tasks.named("assembleRelease") { dependsOn("lintRelease") } }
+

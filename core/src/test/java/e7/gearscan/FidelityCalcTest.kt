@@ -1,0 +1,79 @@
+package e7.gearscan
+
+import e7.gearscan.calc.Calc
+import e7.gearscan.data.Box
+import e7.gearscan.data.Content
+import e7.gearscan.data.GameHero
+import e7.gearscan.data.HeroConfig
+import e7.gearscan.data.ImprintMode
+import e7.gearscan.data.Stats8
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+
+class FidelityCalcTest {
+    private val base = Stats8(1000.0, 4000.0, 600.0, 100.0, 23.0, 150.0, 0.0, 0.0)
+    private val game = GameHero("c0000", "Test", null, null, base, null, "cri", 0.12, listOf("speed" to 10.0))
+    private val content = Content.parse(JSONObject().put("version", "test")
+        .put("images", JSONObject().put("face", "").put("artifact", ""))
+        .put("builds", "").put("sets", JSONArray()).put("heroes", JSONArray())
+        .put("artifacts", JSONArray().put(JSONObject().put("code", "a0001").put("name", "Test artifact").put("atk", 100).put("hp", 300))).toString())
+
+    private fun owned(rank: Int?, opt: Int?) = Box(JSONObject().put("heroes", JSONArray().put(JSONObject()
+        .put("id", 1).put("code", "c0000").put("name", "Test").put("g", 6).put("z", 4).apply {
+            rank?.let { put("d", it) }; opt?.let { put("opt", it) }
+        }))).heroes.single()
+
+    @Test fun scanDistinguishesRankAndMode() {
+        val t = owned(7, 100001)
+        val s = owned(7, 110021)
+        val b = owned(3, 110001)
+        val l = owned(null, 110001)
+        assertEquals(ImprintMode.TEAM, t.imprintMode); assertEquals("SSS", t.imprintLabel)
+        assertEquals(ImprintMode.SELF, s.imprintMode)
+        assertEquals("B", b.imprintLabel); assertEquals(ImprintMode.TEAM, b.imprintMode)
+        assertEquals(ImprintMode.LOCKED, l.imprintMode)
+        assertEquals(ImprintMode.UNKNOWN, owned(7, 999).imprintMode)
+        assertEquals(4, s.awakening ?: -1)
+    }
+
+    @Test fun actualUsesOnlyVerifiedSelfImprint() {
+        val cfg = HeroConfig().apply { maxBonuses = false }
+        fun cr(rank: Int?, opt: Int?) = Calc.heroBase(game, cfg, "a0001", content, owned(rank, opt)).fixed[4]
+        assertEquals(23.0, cr(null, 110001), 0.001)
+        assertEquals(23.0, cr(7, 100001), 0.001)
+        assertEquals(35.0, cr(7, 110021), 0.001)
+        assertEquals(23.0, cr(3, 110021), 0.001)
+        assertEquals(23.0, cr(7, 999), 0.001)
+        cfg.imprintOverride = 0.08
+        assertEquals(31.0, cr(3, 110021), 0.001)
+        cfg.imprintOverride = 0.0
+        assertEquals(23.0, cr(7, 110021), 0.001)
+    }
+
+    @Test fun actualDoesNotAssumeMaxArtifactOrEe() {
+        val cfg = HeroConfig().apply { maxBonuses = false; artifact = "a0001" }
+        fun atk() = Calc.heroBase(game, cfg, "a0001", content, owned(7, 100001)).fixed
+        assertEquals(1000.0, atk()[0], 0.001); assertEquals(100.0, atk()[3], 0.001)
+        cfg.artifactLevel = 16
+        assertEquals(1000.0, atk()[0], 0.001)
+        cfg.artifactStats[0] = 45.0; cfg.artifactStats[1] = 120.0
+        assertEquals(1045.0, atk()[0], 0.001); assertEquals(4120.0, atk()[1], 0.001)
+        cfg.artifactStats.fill(Double.NaN); cfg.artifactLevel = 30
+        assertEquals(1100.0, atk()[0], 0.001); assertEquals(4300.0, atk()[1], 0.001)
+        cfg.eeValue = 7.0; assertEquals(107.0, atk()[3], 0.001)
+        cfg.baseOverride[0] = 1020.0; assertEquals(1120.0, atk()[0], 0.001)
+        cfg.maxBonuses = true; assertEquals(1100.0, atk()[0], 0.001)
+    }
+
+    @Test fun actualSettingsPersistWithoutNanJsonAndLegacyRestoresConservatively() {
+        val cfg = HeroConfig().apply { maxBonuses = false; artifactLevel = 21; artifactStats[0] = 50.0; baseOverride[1] = 4100.0; imprintOverride = 0.0 }
+        val restored = HeroConfig.fromJson(JSONObject(cfg.toJson().toString()))
+        assertFalse(restored.maxBonuses); assertEquals(21, restored.artifactLevel ?: -1)
+        assertEquals(50.0, restored.artifactStats[0], 0.001); assertTrue(restored.artifactStats[1].isNaN())
+        assertEquals(4100.0, restored.baseOverride[1], 0.001)
+        assertEquals(0.0, restored.imprintOverride!!, 0.001)
+        assertFalse(HeroConfig.fromJson(JSONObject()).maxBonuses)
+    }
+}

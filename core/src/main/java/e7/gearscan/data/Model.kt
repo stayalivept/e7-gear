@@ -128,12 +128,19 @@ class Item(
     }
 }
 
+enum class ImprintMode { LOCKED, TEAM, SELF, UNKNOWN }
+
 class OwnedHero(
     val id: Long,
     val code: String,
     val name: String,
     val stars: Int,
-)
+    val awakening: Int? = null,
+    val imprintRank: Int? = null,
+    val imprintMode: ImprintMode = ImprintMode.UNKNOWN,
+) {
+    val imprintLabel: String get() = listOf("—", "D", "C", "B", "A", "S", "SS", "SSS").getOrNull(imprintRank ?: 0) ?: "?"
+}
 
 class SetDef(
     val key: String,
@@ -273,3 +280,4 @@ fun fmtK(v: Double): String =
     }
 
 fun fmtSigned(v: Double): String = (if (v >= 0) "+" else "−") + fmtInt(Math.abs(v))
+

@@ -232,12 +232,12 @@ fun HeroDetailScreen(graph: AppGraph, id: Long) {
                 val g = graph.heroes.gameHero(h)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     g?.element?.let { AsyncImage(gameImage("icons/elements/element-$it.png"), null, Modifier.width(14.dp).height(14.dp)) }
-                    val art = graph.content.content.artifact(cfg.artifact ?: graph.heroes.request(id).artifact)
+                    val art = graph.content.content.artifact(cfg.artifactCode(graph.heroes.request(id).artifact))
                     ArtifactIcon(graph, art, 18.dp)
                     Text(art?.name ?: "No artifact chosen",
                         style = zen(12.sp, FontWeight.Medium, C.muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                Text(claims("Artifact +30 · full imprint, always"), style = zen(11.sp, FontWeight.Medium, C.muted))
+                Text(claims(if (cfg.maxBonuses) "Max planning · full imprint · artifact +30" else "Actual mode · check missing bonus stats"), style = zen(11.sp, FontWeight.Medium, C.muted))
             }
         }
         LaunchedEffect(id) { graph.heroes.loadPresetsQuietly(id, network = true) }
@@ -314,3 +314,4 @@ fun HeroDetailScreen(graph: AppGraph, id: Long) {
 
 /** One label width for the Heroes list's Show and Sort rows. */
 private val HERO_LIST_LABEL = 60.dp
+

@@ -6,6 +6,7 @@ import e7.gearscan.data.GameHero
 import e7.gearscan.data.GearStat
 import e7.gearscan.data.HeroConfig
 import e7.gearscan.data.Item
+import e7.gearscan.data.OwnedHero
 import e7.gearscan.data.SetDef
 import e7.gearscan.data.Stat
 import e7.gearscan.data.Stats8
@@ -36,8 +37,13 @@ object Calc {
         cfg: HeroConfig,
         artifactCode: String?,
         content: Content,
+        owned: OwnedHero? = null,
     ): HeroBase {
-        val base = if (cfg.stars == 5 && gh.base5 != null) gh.base5 else gh.base6
+        val stars = if (!cfg.maxBonuses && owned != null && owned.stars in 5..6) owned.stars else cfg.stars
+        val catalog = if (stars == 5 && gh.base5 != null) gh.base5 else gh.base6
+        val base = if (cfg.maxBonuses) catalog else Stats8.of(catalog.toArray().also { a ->
+            for (i in a.indices) if (cfg.baseOverride[i].isFinite() && cfg.baseOverride[i] >= 0.0) a[i] = cfg.baseOverride[i]
+        })
         val pct = DoubleArray(3)
         val add = DoubleArray(8)
 
@@ -59,12 +65,17 @@ object Calc {
                 "res" -> add[7] += v * 100
             }
         }
-        apply(gh.imprintType, gh.imprintValue)
-        gh.ee.firstOrNull()?.let { (t, v) -> apply(t, cfg.eeValue ?: v) }
-        content.artifact(artifactCode)?.let {
-            add[0] += it.atk
-            add[1] += it.hp
-            add[2] += it.def
+        apply(gh.imprintType, cfg.exactImprint(gh, owned))
+        gh.ee.firstOrNull()?.let { (t, v) -> apply(t, cfg.eeValue ?: if (cfg.maxBonuses) v else 0.0) }
+        val art = content.artifact(if (cfg.maxBonuses) artifactCode else cfg.artifact)
+        val artifactMax = doubleArrayOf(art?.atk ?: 0.0, art?.hp ?: 0.0, art?.def ?: 0.0)
+        for (i in 0..2) {
+            add[i] += when {
+                cfg.maxBonuses -> artifactMax[i]
+                cfg.artifactStats[i].isFinite() && cfg.artifactStats[i] >= 0.0 -> cfg.artifactStats[i]
+                cfg.artifactLevel == 30 -> artifactMax[i]
+                else -> 0.0
+            }
         }
         val b = cfg.bonus
         pct[0] += b[Bonus.ATK_P.ordinal]
@@ -322,3 +333,4 @@ enum class Rating(
         }
     }
 }
+
