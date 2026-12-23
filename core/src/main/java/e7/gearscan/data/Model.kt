@@ -139,6 +139,9 @@ class OwnedHero(
     val imprintRank: Int? = null,
     val imprintMode: ImprintMode = ImprintMode.UNKNOWN,
     val scannedArtifactCode: String? = null,
+    val scannedArtifactLevel: Int? = null,
+    val scannedArtifactBase: List<Double?> = listOf(null, null, null),
+    val scannedArtifactExperience: Int? = null,
 ) {
     val imprintLabel: String get() = listOf("—", "D", "C", "B", "A", "S", "SS", "SSS").getOrNull(imprintRank ?: 0) ?: "?"
 }

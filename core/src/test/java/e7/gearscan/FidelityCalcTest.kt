@@ -90,6 +90,17 @@ class FidelityCalcTest {
         assertTrue(cfg.calibrationCurrent(b))
         assertEquals(1000.0, Calc.heroBase(game, cfg, "ef0002", content, b).fixed[0], 0.001)
     }
+    @Test fun actualUsesExplicitLevelAndScannedBaseEvenWithoutCatalogueEntry() {
+        val h = e7.gearscan.data.OwnedHero(1, "c0000", "Test", 6,
+            scannedArtifactCode = "efh99", scannedArtifactLevel = 16,
+            scannedArtifactBase = listOf(7.0, 63.0, 0.0), scannedArtifactExperience = 29115)
+        val cfg = HeroConfig().apply { maxBonuses = false }
+        val fixed = Calc.heroBase(game, cfg, null, content, h).fixed
+        assertEquals(1051.8, fixed[0], 0.001)
+        assertEquals(4466.2, fixed[1], 0.001)
+        cfg.artifact = "a0001"
+        assertEquals(1000.0, Calc.heroBase(game, cfg, null, content, h).fixed[0], 0.001)
+    }
     @Test fun artifactStatScalingUsesVerifiedGrowthAndRejectsNonIntegralCatalogueBase() {
         assertEquals(16.0, Calc.artifactStatAtLevel(208.0, 0)!!, 0.001)
         assertEquals(118.4, Calc.artifactStatAtLevel(208.0, 16)!!, 0.001)

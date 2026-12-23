@@ -147,11 +147,24 @@ class FribbelsConvertTest {
         assertEquals("ef0001", box.heroes.single().scannedArtifactCode)
         assertEquals(1, box.items.size)
         val d = result.diagnostic
-        assertEquals(2, d.getInt("schema")); assertEquals(1, d.getInt("linkedArtifacts"))
+        assertEquals(3, d.getInt("schema")); assertEquals(1, d.getInt("linkedArtifacts"))
         val a = d.getJSONArray("artifactCandidates").getJSONObject(0)
         assertEquals("ef0001", a.getString("code")); assertEquals(1234, a.getInt("e")); assertEquals(2, a.getJSONArray("op").length())
         assertEquals(1, d.getJSONArray("unclassifiedRecords").length())
         assertFalse(d.toString().contains("123456789")); assertFalse(a.has("p"))
+    }
+
+    @Test
+    fun classArtifactLinksAndRetainsExplicitLevelAndBase() {
+        val op = JSONArray().put(JSONArray().put("att").put(7)).put(JSONArray().put("max_hp").put(63))
+        val a = JSONObject().put("code", "efh99").put("p", 99).put("level", 16).put("e", 29115).put("op", op)
+        val r = Fribbels.convert(response(a))
+        val h = Box.parse(r.toBoxJson().toString()).heroes.single()
+        assertEquals("efh99", h.scannedArtifactCode)
+        assertEquals(16, h.scannedArtifactLevel)
+        assertEquals(7.0, h.scannedArtifactBase[0]!!, 0.001)
+        assertEquals(63.0, h.scannedArtifactBase[1]!!, 0.001)
+        assertEquals(29115, h.scannedArtifactExperience)
     }
 
     @Test

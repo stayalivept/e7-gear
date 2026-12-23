@@ -95,12 +95,34 @@ object Fribbels {
             .groupBy { it.optString("p") }
         heroes.objects().forEach { h ->
             h.remove("e7gearArtifactCode")
-            equipped[h.optString("id")]?.singleOrNull()?.let { a -> h.put("e7gearArtifactCode", a.optString("code")) }
+            h.remove("e7gearArtifact")
+            equipped[h.optString("id")]?.singleOrNull()?.let { a ->
+                val code = a.optString("code")
+                h.put("e7gearArtifactCode", code)
+                // Keep only the fields needed to identify and calculate the equipped artifact.
+                val art = JSONObject().put("code", code)
+                for (key in listOf("level", "lv", "enhance", "e", "exp", "g", "sk")) {
+                    val n = a.optDouble(key)
+                    if (n.isFinite() && n >= 0.0 && n <= 10000000.0) art.put(key, n)
+                }
+                val op = JSONArray()
+                a.optJSONArray("op")?.let { raw ->
+                    for (i in 0 until min(raw.length(), 20)) {
+                        val pair = raw.optJSONArray(i) ?: continue
+                        val stat = pair.optString(0)
+                        val value = pair.optDouble(1)
+                        if (stat in setOf("att", "max_hp", "def") && value.isFinite() && value in 0.0..1000000.0)
+                            op.put(JSONArray().put(stat).put(value))
+                    }
+                }
+                art.put("op", op)
+                h.put("e7gearArtifact", art)
+            }
         }
         return Result(items, heroes, unread, recoveredMain, diagnostic(resp, heroes, items.length(), unread.length()))
     }
 
-    private fun artifactCode(code: String): Boolean = code.matches(Regex("(?:ef|a)[0-9]{2,6}"))
+    private fun artifactCode(code: String): Boolean = code.matches(Regex("(?:ef[a-z]?|a)[0-9]{2,6}"))
 
     private fun nonSetRecords(resp: JSONObject): List<JSONObject> =
         (resp.optJSONArray("data")?.objects().orEmpty().filter { !it.has("f") || it.isNull("f") || it.opt("f") == "" } +
@@ -150,7 +172,7 @@ object Fribbels {
                 }
             }
         }
-        return JSONObject().put("schema", 2).put("arrayCounts", counts)
+        return JSONObject().put("schema", 3).put("arrayCounts", counts)
             .put("gearRecords", data.size - excluded.size).put("imported", imported).put("unread", unread)
             .put("excludedNoSet", excluded.size).put("excludedShapes", shapes).put("artifactCandidates", candidates)
             .put("unclassifiedCodeCounts", unclassified).put("unclassifiedRecords", unclassifiedRecords)

@@ -55,6 +55,9 @@ class HeroConfig {
     /** Optional game base stats, before gear and bonuses, in Stat order. */
     val baseOverride = DoubleArray(8) { Double.NaN }
     fun artifactCode(preset: String?, owned: OwnedHero? = null): String? = artifact ?: if (maxBonuses) preset else owned?.scannedArtifactCode
+    fun effectiveArtifactLevel(owned: OwnedHero?): Int? =
+        artifactLevel?.takeIf { calibrationCurrent(owned) }
+            ?: owned?.scannedArtifactLevel?.takeIf { artifactCode(null, owned) == owned.scannedArtifactCode }
     fun calibrationCurrent(owned: OwnedHero?): Boolean = artifactStatsKey?.let { it == artifactCode(null, owned) }
         ?: (artifact != null || owned?.scannedArtifactCode == null)
     fun beginCalibration(owned: OwnedHero?) {

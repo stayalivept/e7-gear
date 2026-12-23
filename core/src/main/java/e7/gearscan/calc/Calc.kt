@@ -73,7 +73,13 @@ object Calc {
             add[i] += when {
                 cfg.maxBonuses -> artifactMax[i]
                 cfg.calibrationCurrent(owned) && cfg.artifactStats[i].isFinite() && cfg.artifactStats[i] >= 0.0 -> cfg.artifactStats[i]
-                cfg.calibrationCurrent(owned) && cfg.artifactLevel != null -> artifactStatAtLevel(artifactMax[i], cfg.artifactLevel!!) ?: 0.0
+                cfg.effectiveArtifactLevel(owned) != null -> {
+                    val level = cfg.effectiveArtifactLevel(owned)!!
+                    val rawBase = owned?.scannedArtifactBase?.getOrNull(i)
+                        ?.takeIf { cfg.artifactCode(null, owned) == owned.scannedArtifactCode }
+                    if (rawBase != null) rawBase * (1.0 + 0.4 * level)
+                    else artifactStatAtLevel(artifactMax[i], level) ?: 0.0
+                }
                 else -> 0.0
             }
         }

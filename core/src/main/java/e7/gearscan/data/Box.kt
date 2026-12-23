@@ -19,8 +19,35 @@ class Box(
                 parseItem(o)?.also { rawItems[it.id] = o }
             }
         val ha = json.optJSONArray("heroes") ?: JSONArray()
+        val rawHeroes = (0 until ha.length()).map { ha.getJSONObject(it) }
+        val countByCode = rawHeroes.groupingBy { it.optString("code") }.eachCount()
+        val diag = json.optJSONObject("e7gearDiagnostic")
+        val diagnosticArtifacts = listOf("artifactCandidates", "unclassifiedRecords").flatMap { key ->
+            val list = diag?.optJSONArray(key) ?: JSONArray()
+            (0 until list.length()).mapNotNull { list.optJSONObject(it) }
+                .filter { artifactCode(it.optString("code")) }
+        }.groupBy { it.optString("ownerHeroCode") }
         allHeroes =
-            (0 until ha.length()).map { ha.getJSONObject(it) }.map { o ->
+            rawHeroes.map { o ->
+                val linkedCode = o.optString("e7gearArtifactCode").takeIf(::artifactCode)
+                val heroCode = o.optString("code")
+                val diagnostic = diagnosticArtifacts[heroCode].orEmpty()
+                // Older exports lack exact owner IDs in diagnostics; never select a duplicate hero by code alone.
+                val art = o.optJSONObject("e7gearArtifact")?.takeIf { artifactCode(it.optString("code")) }
+                    ?: diagnostic.filter { linkedCode != null && it.optString("code") == linkedCode }.singleOrNull()
+                    ?: diagnostic.singleOrNull()?.takeIf { countByCode[heroCode] == 1 && linkedCode == null }
+                val code = art?.optString("code") ?: linkedCode
+                val level = art?.let { a ->
+                    listOf("level", "lv", "enhance").mapNotNull { key -> a.optDouble(key).takeIf { it.isFinite() && it in 0.0..30.0 && it == kotlin.math.floor(it) }?.toInt() }.distinct().singleOrNull()
+                }
+                val op = art?.optJSONArray("op")
+                val base = listOf("att", "max_hp", "def").map { stat ->
+                    if (op == null || op.length() == 0) null else {
+                        val pairs = (0 until op.length()).mapNotNull { op.optJSONArray(it) }
+                        val values = pairs.filter { it.optString(0) == stat }.map { it.optDouble(1) }
+                        if (values.isEmpty()) 0.0 else values.singleOrNull()?.takeIf { it.isFinite() && it >= 0.0 }
+                    }
+                }
                 OwnedHero(
                     o.optLong("id"),
                     o.optString("code"),
@@ -36,7 +63,7 @@ class Box(
                         o.optInt("opt", -1) in setOf(100001, 110001) -> ImprintMode.TEAM
                         else -> ImprintMode.UNKNOWN
                     },
-                    o.optString("e7gearArtifactCode").takeIf { it.matches(Regex("(?:ef|a)[0-9]{2,6}")) },
+                    code, level, base, art?.optInt("e", -1)?.takeIf { it >= 0 },
                 )
             }
     }
@@ -127,6 +154,7 @@ class Box(
     fun toText(): String = json.toString()
 
     companion object {
+        private fun artifactCode(code: String): Boolean = code.matches(Regex("(?:ef[a-z]?|a)[0-9]{2,6}"))
         fun parse(text: String) = Box(JSONObject(text))
 
         fun parseItem(o: JSONObject): Item? {

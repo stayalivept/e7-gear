@@ -545,7 +545,7 @@ private fun BonusSheet(graph: AppGraph, heroId: Long) {
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             ArtifactIcon(graph, art, 30.dp)
             Text(art?.name ?: if (cfg.maxBonuses) "None (from preset)" else "Select equipped artifact", style = zen(13.sp), modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(if (cfg.maxBonuses) "+30" else cfg.artifactLevel?.takeIf { cfg.calibrationCurrent(h) }?.let { "+$it" } ?: "?", style = zen(11.sp), modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(C.paper).padding(horizontal = 6.dp, vertical = 2.dp))
+            Text(if (cfg.maxBonuses) "+30" else cfg.effectiveArtifactLevel(h)?.let { "+$it" } ?: "?", style = zen(11.sp), modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(C.paper).padding(horizontal = 6.dp, vertical = 2.dp))
             ChevronSlot(true)
         }
         if (!cfg.maxBonuses) {
@@ -553,11 +553,11 @@ private fun BonusSheet(graph: AppGraph, heroId: Long) {
                 Text("Scanned artifact changed: previous manual values are ignored. Enter the current values.", style = zen(11.sp, FontWeight.Medium, C.red))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Actual level (0–30)", style = zen(12.sp), modifier = Modifier.weight(1f))
-                NumBox(cfg.artifactLevel?.takeIf { cfg.calibrationCurrent(h) }?.toDouble() ?: Double.NaN, false, Modifier.width(72.dp)) { x ->
+                NumBox(cfg.effectiveArtifactLevel(h)?.toDouble() ?: Double.NaN, false, Modifier.width(72.dp)) { x ->
                     cfg.beginCalibration(h); cfg.artifactLevel = x.takeIf { it.isFinite() && it >= 0 && it <= 30 && it == kotlin.math.floor(it) }?.toInt(); graph.rev.bump()
                 }
             }
-            Text("Scan: ${h.scannedArtifactCode?.let { graph.content.content.artifact(it)?.name ?: it } ?: "no linked artifact"}. Level is not yet inferred from experience. Enter +0 to +30: known catalogue stats scale from +0 × (1 + 0.4 × level). For missing or incompatible catalogue data enter exact ATK/HP/DEF; explicit values override the formula.", style = zen(11.sp, FontWeight.Medium, C.muted))
+            Text("Scan: ${h.scannedArtifactCode?.let { graph.content.content.artifact(it)?.name ?: it } ?: "no linked artifact"}. ${h.scannedArtifactExperience?.let { "XP: $it. " } ?: ""}Level uses an explicit scan value when present. If unknown, enter +0 to +30; scanned base stats or verified catalogue stats scale by (1 + 0.4 × level). Exact manual ATK/HP/DEF override the formula.", style = zen(11.sp, FontWeight.Medium, C.muted))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("ATK", "HP", "DEF").forEachIndexed { index, label ->
                     Column(Modifier.weight(1f)) {
