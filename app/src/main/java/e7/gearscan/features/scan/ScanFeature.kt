@@ -106,7 +106,9 @@ class ScanFeature(ctx: FeatureContext, private val settings: SettingsFeature, pr
         ctx.platform.stopOverlay(onlyWhenTracking = true)
         val nb = Box.parse(text)
         val old = box
-        lastDiff = ScanDiff.between(old, nb)
+        // An unread item isn't necessarily sold/removed. Never infer changes across partial scans.
+        fun partial(b: Box?) = (b?.json?.optJSONObject("e7gearImport")?.optJSONArray("unread")?.length() ?: 0) > 0
+        lastDiff = if (partial(old) || partial(nb)) null else ScanDiff.between(old, nb)
         replaceBox(nb)
         lastScan = System.currentTimeMillis()
         events.boxChanged(old, nb)
@@ -208,8 +210,11 @@ class ScanFeature(ctx: FeatureContext, private val settings: SettingsFeature, pr
                             return@runCatching ScanError.SERVER to null
                         }
                     val r = Fribbels.convert(resp)
-                    if (r.items.length() == 0) return@runCatching ScanError.NOTHING to null
-                    null to JSONObject().put("items", r.items).put("heroes", r.heroes).toString()
+                    if (r.items.length() == 0) {
+                        cause = "No readable equipment; ${r.unread.length()} unread"
+                        return@runCatching ScanError.NOTHING to null
+                    }
+                    null to r.toBoxJson().toString()
                 }.getOrElse {
                     cause = describe(it)
                     ScanError.NOTHING to null
@@ -228,6 +233,8 @@ class ScanFeature(ctx: FeatureContext, private val settings: SettingsFeature, pr
                 capture.clear()
                 decodeSec = ((System.currentTimeMillis() - t0) / 1000).toInt().coerceAtLeast(1)
                 import(text)
+                val unread = box?.json?.optJSONObject("e7gearImport")?.optJSONArray("unread")?.length() ?: 0
+                feedback.lastError = if (unread > 0) "scan: partial · $unread unread equipment records" else null
                 ctx.nav.replace(Screen.ScanResult)
             }
         }

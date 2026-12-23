@@ -21,7 +21,7 @@ android {
     ndkVersion = "29.0.14206865"
 
     defaultConfig {
-        applicationId = "e7.gearscan"
+        applicationId = "e7.gearscan.nanfix"
         minSdk = 29
         targetSdk = 34
         versionCode = versionParts[0] * 10000 + versionParts[1] * 100 + versionParts[2]

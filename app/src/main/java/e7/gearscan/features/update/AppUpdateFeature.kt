@@ -8,7 +8,6 @@ import e7.gearscan.data.AppUpdate
 import e7.gearscan.state.Feature
 import java.io.File
 import java.io.IOException
-import java.net.HttpURLConnection
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -32,17 +31,8 @@ class AppUpdateFeature(ctx: FeatureContext) : Feature(ctx, "appUpdate") {
 
     /** Sideloaded installs hear about new versions only from here; quiet on any failure. */
     suspend fun check() {
-        val installed = version
-        release =
-            withContext(Dispatchers.IO) {
-                runCatching {
-                    val c = ctx.http.open(AppUpdate.LATEST) as HttpURLConnection
-                    c.connectTimeout = 8000
-                    c.readTimeout = 15000
-                    c.setRequestProperty("Accept", "application/vnd.github+json")
-                    if (c.responseCode != 200) null else AppUpdate.newer(installed, c.inputStream.bufferedReader().use { it.readText() })
-                }.getOrNull()
-            }
+        // A separately signed test fork cannot install upstream releases.
+        release = null
     }
 
     fun checkNow() {

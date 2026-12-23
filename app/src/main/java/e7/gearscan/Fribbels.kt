@@ -16,7 +16,18 @@ import org.json.JSONObject
 object Fribbels {
     const val API = "https://krivpfvxi0.execute-api.us-west-2.amazonaws.com/dev/getItems"
 
-    class Result(val items: JSONArray, val heroes: JSONArray)
+    class Result(
+        val items: JSONArray,
+        val heroes: JSONArray,
+        val unread: JSONArray,
+        val recoveredMain: Int,
+    ) {
+        fun toBoxJson(): JSONObject = JSONObject().put("items", items).put("heroes", heroes).apply {
+            if (unread.length() > 0 || recoveredMain > 0) {
+                put("e7gearImport", JSONObject().put("unread", unread).put("recoveredMain", recoveredMain))
+            }
+        }
+    }
 
     fun getItems(http: e7.gearscan.data.Http, segments: List<String>): JSONObject {
         val c = http.open(API) as HttpURLConnection
@@ -43,9 +54,27 @@ object Fribbels {
         if (resp.optString("status") != "SUCCESS")
             throw JSONException("Fribbels API status ${resp.optString("status")}")
         val items = JSONArray()
+        val unread = JSONArray()
+        var recoveredMain = 0
         resp.optJSONArray("data")?.objects()
             ?.filter { it.has("f") && !it.isNull("f") && it.opt("f") != "" }
-            ?.forEach { if (convertItem(it)) items.put(it) }
+            ?.forEach { raw ->
+                // Keep the original gear record intact if an individual conversion fails.
+                val item = JSONObject(raw.toString())
+                val readable = try {
+                    convertItem(item)
+                } catch (_: JSONException) {
+                    false
+                } catch (_: IllegalArgumentException) {
+                    false
+                }
+                if (readable) {
+                    items.put(item)
+                    if (item.optBoolean("e7gearRecoveredMain")) recoveredMain++
+                } else {
+                    unread.put(raw)
+                }
+            }
 
         val units = resp.optJSONArray("units")?.let { lists ->
             (0 until lists.length()).map { lists.getJSONArray(it) }.maxByOrNull { it.length() }
@@ -58,7 +87,7 @@ object Fribbels {
             }
             heroes.put(u)
         }
-        return Result(items, heroes)
+        return Result(items, heroes, unread, recoveredMain)
     }
 
     private val STAT = mapOf(
@@ -86,17 +115,24 @@ object Fribbels {
         "set_might" to "FervorSet")
     private val FLAT = setOf("max_hp", "speed", "att", "def")
 
-    private fun round10ths(x: Double) = (x * 10).roundToLong() / 10.0
+    private fun round10ths(x: Double): Double {
+        val scaled = x * 10
+        require(scaled.isFinite() && scaled > Long.MIN_VALUE.toDouble() && scaled < Long.MAX_VALUE.toDouble())
+        return scaled.roundToLong() / 10.0
+    }
 
     /** Adds the optimizer fields to a raw item in place; false if the item can't be read. */
     fun convertItem(it: JSONObject): Boolean {
         val type = it.optString("type")
-        if (type.isEmpty()) {
-            val base = it.optString("code").split("_")[0]
-            it.put("gear", if (base.isEmpty()) JSONObject.NULL else GEAR_BY_LETTER[base.takeLast(1)])
-        } else {
-            it.put("gear", GEAR_BY_TYPE[type])
-        }
+        val gear =
+            if (type.isEmpty()) {
+                val base = it.optString("code").substringBefore("_")
+                GEAR_BY_LETTER[base.takeLast(1)]
+            } else {
+                GEAR_BY_TYPE[type]
+            }
+        if (gear == null || SET[it.optString("f")] == null) return false
+        it.put("gear", gear)
         val g = it.optInt("g", 0)
         if (g <= 0 || g >= RANK.size) return false
         val rank = RANK[g]
@@ -105,14 +141,31 @@ object Fribbels {
         if (!it.has("name")) it.put("name", "Unknown")
         it.put("level", it.optInt("level", 0))
 
-        val subs = it.getJSONArray("op")
+        val subs = it.optJSONArray("op") ?: return false
+        if (subs.length() == 0) return false
         val count = min(subs.length() - 1, COUNT.getValue(rank))
         it.put("enhance", max((count - OFFSET.getValue(rank)) * 3, 0))
 
-        val mainRaw = subs.getJSONArray(0).getString(0)
+        val mainOp = subs.optJSONArray(0) ?: return false
+        val mainRaw = mainOp.optString(0)
+        val mainType = STAT[mainRaw] ?: return false
         val mv = it.optDouble("mainStatValue", Double.NaN)
-        val mainValue = (if (mainRaw in FLAT) mv else round10ths(mv * 100)).let { v -> if (v.isNaN()) 0.0 else v }
-        it.put("main", stat(STAT[mainRaw], mainValue, null, false))
+        it.remove("e7gearRecoveredMain")
+        val mainValue =
+            if (mv.isFinite() && mv > 0.0) {
+                if (mainRaw in FLAT) mv else round10ths(mv * 100)
+            } else {
+                // Box.parseItem already uses op[0] as the +0 main value and grows it 5x at +15.
+                // Only recover from an actual finite positive game-provided base; never invent 0.
+                val base = mainOp.optDouble(1, Double.NaN)
+                if (!base.isFinite() || base <= 0.0) return false
+                val recovered = if (mainRaw in FLAT) Math.floor(base * 5) else round10ths(base * 500)
+                if (!recovered.isFinite() || recovered <= 0.0) return false
+                it.put("e7gearRecoveredMain", true)
+                recovered
+            }
+        if (!mainValue.isFinite() || mainValue <= 0.0) return false
+        it.put("main", stat(mainType, mainValue, null, false))
 
         val acc = linkedMapOf<String?, DoubleArray>()
         val modified = mutableSetOf<String?>()
@@ -120,13 +173,16 @@ object Fribbels {
             val op = subs.getJSONArray(i)
             val opType = op.getString(0)
             val annotation = if (op.length() > 2) op.optString(2) else ""
-            val t = STAT[opType]
-            val v = if (opType in FLAT) op.getDouble(1) else round10ths(op.getDouble(1) * 100)
+            val t = STAT[opType] ?: return false
+            val rawValue = op.optDouble(1, Double.NaN)
+            if (!rawValue.isFinite()) return false
+            val v = if (opType in FLAT) rawValue else round10ths(rawValue * 100)
             val a = acc[t]
             if (a == null) {
                 acc[t] = doubleArrayOf(v, 1.0)
             } else {
                 a[0] += v
+                if (!a[0].isFinite()) return false
                 when (annotation) {
                     "c" -> modified += t
                     "u" -> {}

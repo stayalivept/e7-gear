@@ -247,6 +247,7 @@ fun ScanDataScreen(graph: AppGraph) {
                 }
             }
         }
+        ScanImportWarning(box)
         Card(shadow = null, radius = 14.dp, border = 2.dp) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -453,6 +454,7 @@ fun ScanResultScreen(graph: AppGraph) {
             Text(claims(if (graph.scan.decodeSec > 0) "Decoded in ${graph.scan.decodeSec} s · saved on this phone" else "Saved on this phone"),
                 style = zen(11.sp, FontWeight.Medium, C.muted))
         }
+        ScanImportWarning(box)
         Card(shadow = null, radius = 14.dp, border = 2.dp, padding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
             ListRow({ graph.nav.tab(Screen.Gear) }, Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
                 Text("Gear", style = zen(14.sp))
@@ -461,7 +463,7 @@ fun ScanResultScreen(graph: AppGraph) {
         }
         SectionTitle("Since last scan")
         if (d == null || (d.newItems + d.removedItems + d.enhanced + d.moved).isEmpty() && d.newHeroes.isEmpty()) {
-            Text(if (d == null) "This is your first scan." else "Nothing changed since the last scan.", style = zen(13.sp, FontWeight.Medium, C.muted))
+            Text(if (d == null) "No complete scan comparison is available." else "Nothing changed since the last scan.", style = zen(13.sp, FontWeight.Medium, C.muted))
         } else {
             Card(shadow = null, radius = 14.dp, border = 2.dp, padding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
                 DiffRow("New items", "+${d.newItems.size}", C.blue) { graph.nav.go(Screen.DiffItems(0)) }
@@ -477,6 +479,26 @@ fun ScanResultScreen(graph: AppGraph) {
                 preview.forEach { GearTile(it, 40.dp, setIcon = graph.content.content.set(it.set)?.icon) }
                 Text("Tap a row to see the items.", style = zen(11.sp, FontWeight.Medium, C.muted))
             }
+        }
+    }
+}
+
+@Composable
+private fun ScanImportWarning(box: e7.gearscan.data.Box?) {
+    val info = box?.json?.optJSONObject("e7gearImport") ?: return
+    val unread = info.optJSONArray("unread")?.length() ?: 0
+    val recovered = info.optInt("recoveredMain")
+    if (unread == 0 && recovered == 0) return
+    Card(shadow = null, radius = 14.dp, border = 2.dp) {
+        if (recovered > 0) {
+            Text("Recovered main stats: $recovered", style = dela(15.sp))
+            Text("Computed at +15 from the original base stats using E7 Gear's existing rule. Verify these pieces in the game.",
+                style = zen(12.sp, FontWeight.Medium, C.muted))
+        }
+        if (unread > 0) {
+            Text("Partial import: $unread unread pieces", style = dela(15.sp), color = C.red)
+            Text("The original records are preserved in the saved file, but excluded from the optimizer. Do not treat this as a complete inventory or sell gear based on it.",
+                style = zen(12.sp, FontWeight.Medium, C.muted))
         }
     }
 }

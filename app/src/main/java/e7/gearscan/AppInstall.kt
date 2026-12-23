@@ -13,7 +13,6 @@ import java.net.HttpURLConnection
 
 /** Self-update: fetches a release's APK and hands it to Android's installer once it's checked to be this app, newer. */
 object AppInstall {
-    private const val AUTHORITY = "e7.gearscan.updates"
 
     fun file(ctx: Context, version: String) = File(File(ctx.cacheDir, "updates"), "E7-Gear-$version.apk")
 
@@ -63,7 +62,7 @@ object AppInstall {
     }
 
     fun install(ctx: Context, apk: File) {
-        val uri = FileProvider.getUriForFile(ctx, AUTHORITY, apk)
+        val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.updates", apk)
         ctx.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
     }
