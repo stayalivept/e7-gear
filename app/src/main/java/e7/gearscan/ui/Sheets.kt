@@ -539,28 +539,30 @@ private fun BonusSheet(graph: AppGraph, heroId: Long) {
         Text(if (cfg.maxBonuses) "Planning: full self imprint, +30 artifact and max EE (unless set manually)." else
             "Actual: no bonuses are guessed. Scan imprint is used only when its mode and full rank are recognized. Set missing values below.", style = zen(11.sp, FontWeight.Medium, C.muted))
         SectionTitle("Artifact")
-        val art = graph.content.content.artifact(cfg.artifactCode(graph.heroes.request(heroId).artifact))
+        val art = graph.content.content.artifact(cfg.artifactCode(graph.heroes.request(heroId).artifact, h))
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).border(2.5.dp, C.edge, RoundedCornerShape(12.dp))
             .tap { graph.nav.sheet = Sheet(SheetKind.ARTIFACT, heroId, back = SheetKind.BONUS) }.padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             ArtifactIcon(graph, art, 30.dp)
             Text(art?.name ?: if (cfg.maxBonuses) "None (from preset)" else "Select equipped artifact", style = zen(13.sp), modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(if (cfg.maxBonuses) "+30" else cfg.artifactLevel?.let { "+$it" } ?: "?", style = zen(11.sp), modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(C.paper).padding(horizontal = 6.dp, vertical = 2.dp))
+            Text(if (cfg.maxBonuses) "+30" else cfg.artifactLevel?.takeIf { cfg.calibrationCurrent(h) }?.let { "+$it" } ?: "?", style = zen(11.sp), modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(C.paper).padding(horizontal = 6.dp, vertical = 2.dp))
             ChevronSlot(true)
         }
         if (!cfg.maxBonuses) {
+            if (!cfg.calibrationCurrent(h) && (cfg.artifactLevel != null || cfg.artifactStats.any { it.isFinite() }))
+                Text("Scanned artifact changed: previous manual values are ignored. Enter the current values.", style = zen(11.sp, FontWeight.Medium, C.red))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Actual level (0–30)", style = zen(12.sp), modifier = Modifier.weight(1f))
-                NumBox(cfg.artifactLevel?.toDouble() ?: Double.NaN, false, Modifier.width(72.dp)) { x ->
-                    cfg.artifactLevel = x.takeIf { it.isFinite() && it >= 0 && it <= 30 && it == kotlin.math.floor(it) }?.toInt(); graph.rev.bump()
+                NumBox(cfg.artifactLevel?.takeIf { cfg.calibrationCurrent(h) }?.toDouble() ?: Double.NaN, false, Modifier.width(72.dp)) { x ->
+                    cfg.beginCalibration(h); cfg.artifactLevel = x.takeIf { it.isFinite() && it >= 0 && it <= 30 && it == kotlin.math.floor(it) }?.toInt(); graph.rev.bump()
                 }
             }
-            Text("At +30, the selected artifact's catalogue stats are used. At other levels enter its exact ATK/HP/DEF from the game; blanks contribute zero. Explicit values override catalogue stats.", style = zen(11.sp, FontWeight.Medium, C.muted))
+            Text("Scan: ${h.scannedArtifactCode?.let { graph.content.content.artifact(it)?.name ?: it } ?: "no linked artifact"}. Level/stats are not yet inferred from experience. At +30 the selected artifact's catalogue stats are used. At other levels enter its exact ATK/HP/DEF; blanks contribute zero. Explicit values override catalogue stats.", style = zen(11.sp, FontWeight.Medium, C.muted))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("ATK", "HP", "DEF").forEachIndexed { index, label ->
                     Column(Modifier.weight(1f)) {
                         Text(label, style = zen(11.sp))
-                        NumBox(cfg.artifactStats[index], false, Modifier.fillMaxWidth()) { x -> cfg.artifactStats[index] = x; graph.rev.bump() }
+                        NumBox(cfg.artifactStats[index].takeIf { cfg.calibrationCurrent(h) } ?: Double.NaN, false, Modifier.fillMaxWidth()) { x -> cfg.beginCalibration(h); cfg.artifactStats[index] = x; graph.rev.bump() }
                     }
                 }
             }
@@ -648,8 +650,9 @@ private fun ArtifactSheet(graph: AppGraph, sheet: Sheet) {
     var stars by remember { mutableIntStateOf(0) }
     val cfg = graph.heroes.config(heroId)
     val fromPreset = graph.content.content.artifact(graph.heroes.request(heroId).artifact)
+    val fromScan = graph.content.content.artifact(h.scannedArtifactCode)
     fun pick(code: String?) {
-        if (cfg.artifact != code) { cfg.artifactLevel = null; cfg.artifactStats.fill(Double.NaN) }
+        if (cfg.artifact != code) { cfg.artifactLevel = null; cfg.artifactStats.fill(Double.NaN); cfg.artifactStatsKey = null }
         cfg.artifact = code; graph.rev.bump(); graph.store.saveNow(); graph.nav.sheet = sheet.back?.let { Sheet(it, heroId) }
     }
     SheetBody("Artifact", trailing = { Text(graph.heroes.heroName(h), style = zen(12.sp, color = C.muted)) }) {
@@ -663,10 +666,10 @@ private fun ArtifactSheet(graph: AppGraph, sheet: Sheet) {
             .sortedBy { if (it.role == role) 0 else 1 }
         Row(Modifier.fillMaxWidth().tap { pick(null) }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            ArtifactIcon(graph, fromPreset, 32.dp)
+            ArtifactIcon(graph, if (cfg.maxBonuses) fromPreset else fromScan, 32.dp)
             Column(Modifier.weight(1f)) {
-                Text(if (cfg.maxBonuses) "Use the preset's artifact" else "No artifact selected", style = zen(13.sp, color = if (cfg.artifact == null) C.deepPink else C.blue))
-                Text(if (cfg.maxBonuses) fromPreset?.name ?: "The preset names none" else "No auto bonus in actual mode", style = zen(10.sp, FontWeight.Medium, C.muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(if (cfg.maxBonuses) "Use the preset's artifact" else "Use scanned artifact", style = zen(13.sp, color = if (cfg.artifact == null) C.deepPink else C.blue))
+                Text(if (cfg.maxBonuses) fromPreset?.name ?: "The preset names none" else fromScan?.name ?: "No recognized artifact in scan", style = zen(10.sp, FontWeight.Medium, C.muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Box(Modifier.size(16.dp)) { if (cfg.artifact == null) CheckMark(16.dp, C.deepPink) }
         }

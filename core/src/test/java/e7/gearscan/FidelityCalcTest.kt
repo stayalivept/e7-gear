@@ -76,4 +76,18 @@ class FidelityCalcTest {
         assertEquals(0.0, restored.imprintOverride!!, 0.001)
         assertFalse(HeroConfig.fromJson(JSONObject()).maxBonuses)
     }
+    @Test fun scannedArtifactIdentityDoesNotAssumeLevelAndStaleCalibrationIsIgnored() {
+        val a = e7.gearscan.data.OwnedHero(1, "c0000", "Test", 6, scannedArtifactCode = "a0001")
+        val b = e7.gearscan.data.OwnedHero(1, "c0000", "Test", 6, scannedArtifactCode = "ef0002")
+        val cfg = HeroConfig().apply { maxBonuses = false }
+        assertEquals("a0001", cfg.artifactCode("preset", a))
+        assertEquals(1000.0, Calc.heroBase(game, cfg, "a0001", content, a).fixed[0], 0.001)
+        cfg.beginCalibration(a); cfg.artifactLevel = 30
+        assertEquals(1100.0, Calc.heroBase(game, cfg, "a0001", content, a).fixed[0], 0.001)
+        assertFalse(cfg.calibrationCurrent(b))
+        cfg.beginCalibration(b)
+        assertEquals(null, cfg.artifactLevel)
+        assertTrue(cfg.calibrationCurrent(b))
+        assertEquals(1000.0, Calc.heroBase(game, cfg, "ef0002", content, b).fixed[0], 0.001)
+    }
 }

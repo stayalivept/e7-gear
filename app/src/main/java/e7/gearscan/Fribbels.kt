@@ -89,8 +89,22 @@ object Fribbels {
             }
             heroes.put(u)
         }
+        // The server includes non-set records such as artifacts. Match only a single
+        // recognized artifact-shaped code per exact owner ID; the catalogue checks identity later.
+        val equipped = nonSetRecords(resp).filter { artifactCode(it.optString("code")) && it.optString("p").isNotEmpty() }
+            .groupBy { it.optString("p") }
+        heroes.objects().forEach { h ->
+            h.remove("e7gearArtifactCode")
+            equipped[h.optString("id")]?.singleOrNull()?.let { a -> h.put("e7gearArtifactCode", a.optString("code")) }
+        }
         return Result(items, heroes, unread, recoveredMain, diagnostic(resp, heroes, items.length(), unread.length()))
     }
+
+    private fun artifactCode(code: String): Boolean = code.matches(Regex("(?:ef|a)[0-9]{2,6}"))
+
+    private fun nonSetRecords(resp: JSONObject): List<JSONObject> =
+        (resp.optJSONArray("data")?.objects().orEmpty().filter { !it.has("f") || it.isNull("f") || it.opt("f") == "" } +
+            resp.optJSONArray("artifacts")?.objects().orEmpty())
 
     /** Local, deliberately restricted diagnostic. No capture, account ID, raw record or arbitrary string value. */
     private fun diagnostic(resp: JSONObject, heroes: JSONArray, imported: Int, unread: Int): JSONObject {
@@ -105,22 +119,42 @@ object Fribbels {
         keys(resp).forEach { k -> resp.optJSONArray(k)?.let { counts.put(k, it.length()) } }
         val ownerCodes = records(heroes).associate { it.optString("id") to it.optString("code") }
         val candidates = JSONArray()
-        (excluded + records(resp.optJSONArray("artifacts"))).take(2000).forEach { r ->
+        val unclassified = JSONObject()
+        val unclassifiedRecords = JSONArray()
+        val allowedStat = setOf("att", "max_hp", "def", "speed", "att_rate", "max_hp_rate", "def_rate", "cri", "cri_dmg", "acc", "res", "coop")
+        val nonSet = nonSetRecords(resp)
+        nonSet.take(2000).forEach { r ->
             val code = r.optString("code")
-            if (code.matches(Regex("a[0-9]{3,6}"))) {
+            if (code.matches(Regex("[a-zA-Z][a-zA-Z0-9_]{1,23}"))) {
                 val c = JSONObject().put("code", code)
                 ownerCodes[r.optString("p")]?.takeIf { it.matches(Regex("c[0-9]{3,6}")) }?.let { c.put("ownerHeroCode", it) }
                 // Only bounded, named numeric level/exp fields. Keep their source names; do not infer a level from exp.
-                listOf("level", "lv", "enhance", "e", "exp", "g").forEach { k ->
+                listOf("level", "lv", "enhance", "e", "exp", "g", "mg", "sk").forEach { k ->
                     val n = r.optDouble(k)
                     if (n.isFinite() && n >= 0.0 && n <= 10000000.0) c.put(k, n)
                 }
-                candidates.put(c)
+                val op = JSONArray()
+                r.optJSONArray("op")?.let { raw ->
+                    for (i in 0 until min(raw.length(), 20)) {
+                        val pair = raw.optJSONArray(i) ?: continue
+                        val stat = pair.optString(0)
+                        val value = pair.optDouble(1)
+                        if (stat in allowedStat && value.isFinite() && value in 0.0..1000000.0)
+                            op.put(JSONArray().put(stat).put(value))
+                    }
+                }
+                if (op.length() > 0) c.put("op", op)
+                if (artifactCode(code)) candidates.put(c) else {
+                    unclassified.put(code, unclassified.optInt(code) + 1)
+                    unclassifiedRecords.put(c)
+                }
             }
         }
-        return JSONObject().put("schema", 1).put("arrayCounts", counts)
+        return JSONObject().put("schema", 2).put("arrayCounts", counts)
             .put("gearRecords", data.size - excluded.size).put("imported", imported).put("unread", unread)
             .put("excludedNoSet", excluded.size).put("excludedShapes", shapes).put("artifactCandidates", candidates)
+            .put("unclassifiedCodeCounts", unclassified).put("unclassifiedRecords", unclassifiedRecords)
+            .put("linkedArtifacts", records(heroes).count { it.has("e7gearArtifactCode") })
     }
 
     private val STAT = mapOf(

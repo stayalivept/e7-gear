@@ -36,6 +36,7 @@ class Box(
                         o.optInt("opt", -1) in setOf(100001, 110001) -> ImprintMode.TEAM
                         else -> ImprintMode.UNKNOWN
                     },
+                    o.optString("e7gearArtifactCode").takeIf { it.matches(Regex("(?:ef|a)[0-9]{2,6}")) },
                 )
             }
     }

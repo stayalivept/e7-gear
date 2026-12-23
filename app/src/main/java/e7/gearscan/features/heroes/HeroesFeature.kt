@@ -119,7 +119,7 @@ class HeroesFeature(ctx: FeatureContext, private val contentFeature: ContentFeat
 
     fun setupKey(id: Long): String = request(id).toJson().apply { remove("reviewed") }.toString() +
         config(id).toJson().apply { remove("request"); remove("saved") }.toString() +
-        hero(id)?.let { "${it.stars}:${it.awakening}:${it.imprintRank}:${it.imprintMode}" }
+        hero(id)?.let { "${it.stars}:${it.awakening}:${it.imprintRank}:${it.imprintMode}:${it.scannedArtifactCode}" }
 
     fun ensurePresets(id: Long, force: Boolean = false) {
         val h = hero(id) ?: return
@@ -246,7 +246,7 @@ class HeroesFeature(ctx: FeatureContext, private val contentFeature: ContentFeat
     fun presetRequest(id: Long, p: Preset): Request? {
         val game = hero(id)?.let { gameHero(it) } ?: return null
         val cfg = config(id)
-        return Presets.toRequest(p, Calc.heroBase(game, cfg, cfg.artifactCode(p.artifact), content, hero(id)), null)
+        return Presets.toRequest(p, Calc.heroBase(game, cfg, cfg.artifactCode(p.artifact, hero(id)), content, hero(id)), null)
     }
 
     fun matchFor(id: Long, p: Preset): Match.Result? {
@@ -280,7 +280,7 @@ class HeroesFeature(ctx: FeatureContext, private val contentFeature: ContentFeat
         val h = hero(id) ?: return
         val game = gameHero(h) ?: return
         val cfg = config(id)
-        val hb = Calc.heroBase(game, cfg, cfg.artifactCode(p.artifact), content, h)
+        val hb = Calc.heroBase(game, cfg, cfg.artifactCode(p.artifact, h), content, h)
         cfg.request = Presets.toRequest(p, hb, request(id), tab, auto)
         ctx.rev.bump()
         ctx.store.saveNow()

@@ -232,7 +232,7 @@ fun HeroDetailScreen(graph: AppGraph, id: Long) {
                 val g = graph.heroes.gameHero(h)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     g?.element?.let { AsyncImage(gameImage("icons/elements/element-$it.png"), null, Modifier.width(14.dp).height(14.dp)) }
-                    val art = graph.content.content.artifact(cfg.artifactCode(graph.heroes.request(id).artifact))
+                    val art = graph.content.content.artifact(cfg.artifactCode(graph.heroes.request(id).artifact, h))
                     ArtifactIcon(graph, art, 18.dp)
                     Text(art?.name ?: "No artifact chosen",
                         style = zen(12.sp, FontWeight.Medium, C.muted), maxLines = 1, overflow = TextOverflow.Ellipsis)

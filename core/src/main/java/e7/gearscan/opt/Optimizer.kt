@@ -211,7 +211,7 @@ class Setup(
     val canTakeFrom: (Long) -> Boolean,
     val excluded: Set<Long> = emptySet(),
 ) {
-    val artifact get() = cfg.artifactCode(req.artifact)
+    val artifact get() = cfg.artifactCode(req.artifact, hero)
     val hb: HeroBase by lazy { Calc.heroBase(game, cfg, artifact, content, hero) }
 
     fun eligible(it: Item): Boolean {

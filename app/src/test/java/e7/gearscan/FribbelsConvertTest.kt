@@ -136,5 +136,29 @@ class FribbelsConvertTest {
         assertFalse(diag.toString().contains("123456789"))
         assertFalse(diag.toString().contains("DO_NOT_EXPORT"))
     }
+    @Test
+    fun efArtifactIsLinkedByOwnerAndSanitizedFieldsAreRetained() {
+        val op = JSONArray().put(JSONArray().put("att").put(23)).put(JSONArray().put("max_hp").put(42))
+            .put(JSONArray().put("secret").put(123456789))
+        val artifact = JSONObject().put("code", "ef0001").put("p", 99).put("e", 1234).put("sk", 3).put("op", op).put("id", 123456789)
+        val unknown = JSONObject().put("code", "xyz012").put("p", 99).put("op", op)
+        val result = Fribbels.convert(response(gear(1).put("mainStatValue", 0.65), artifact, unknown))
+        val box = Box.parse(result.toBoxJson().toString())
+        assertEquals("ef0001", box.heroes.single().scannedArtifactCode)
+        assertEquals(1, box.items.size)
+        val d = result.diagnostic
+        assertEquals(2, d.getInt("schema")); assertEquals(1, d.getInt("linkedArtifacts"))
+        val a = d.getJSONArray("artifactCandidates").getJSONObject(0)
+        assertEquals("ef0001", a.getString("code")); assertEquals(1234, a.getInt("e")); assertEquals(2, a.getJSONArray("op").length())
+        assertEquals(1, d.getJSONArray("unclassifiedRecords").length())
+        assertFalse(d.toString().contains("123456789")); assertFalse(a.has("p"))
+    }
+
+    @Test
+    fun ambiguousArtifactOwnerDoesNotGuess() {
+        val a = JSONObject().put("code", "ef0001").put("p", 99)
+        val b = JSONObject().put("code", "ef0002").put("p", 99)
+        assertEquals(null, Box.parse(Fribbels.convert(response(a, b)).toBoxJson().toString()).heroes.single().scannedArtifactCode)
+    }
 }
 

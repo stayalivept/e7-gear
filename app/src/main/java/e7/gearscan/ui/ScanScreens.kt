@@ -458,6 +458,12 @@ fun ScanResultScreen(graph: AppGraph) {
                 style = zen(11.sp, FontWeight.Medium, C.muted))
         }
         ScanImportWarning(graph, box)
+        box.json.optJSONObject("e7gearDiagnostic")?.let { info ->
+            Card(shadow = null, radius = 14.dp, border = 2.dp) {
+                Text("Artifacts linked: ${info.optInt("linkedArtifacts")}", style = dela(15.sp))
+                Text("Identities from the scan; levels and stat values need confirmation. Export scan diagnostics in Scan & data.", style = zen(12.sp, FontWeight.Medium, C.muted))
+            }
+        }
         Card(shadow = null, radius = 14.dp, border = 2.dp, padding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
             ListRow({ graph.nav.tab(Screen.Gear) }, Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
                 Text("Gear", style = zen(14.sp))

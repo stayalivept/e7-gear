@@ -1,8 +1,8 @@
-name: E7 Gear Fidelity APK
+name: E7 Gear Artifacts APK
 on:
   workflow_dispatch:
   push:
-    branches: [fidelity-fix]
+    branches: [artifact-scan]
 permissions:
   contents: read
 jobs:
@@ -22,7 +22,7 @@ jobs:
           packages: platform-tools platforms;android-34 build-tools;34.0.0 ndk;29.0.14206865
       - uses: gradle/actions/setup-gradle@v4.4.4
       - name: Run conversion regression tests and build APK
-        run: ./gradlew :core:test --tests 'e7.gearscan.FidelityCalcTest' :app:testDebugUnitTest --tests 'e7.gearscan.FribbelsConvertTest' :app:assembleDebug
+        run: ./gradlew -PappVersion=1.1.1 :core:test --tests 'e7.gearscan.FidelityCalcTest' :app:testDebugUnitTest --tests 'e7.gearscan.FribbelsConvertTest' :app:assembleDebug
       - name: Verify package and signing
         run: |
           APK="$(find app/build/outputs/apk/debug -name '*.apk' -print -quit)"
@@ -30,22 +30,22 @@ jobs:
           "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose --print-certs "$APK"
           "$ANDROID_HOME/build-tools/34.0.0/aapt" dump badging "$APK" > badging.txt
           head -8 badging.txt
-          grep -q "package: name='e7.gearscan.fidelity'" badging.txt
+          grep -q "package: name='e7.gearscan.artifacts'" badging.txt
           unzip -Z1 "$APK" | grep "^lib/arm64-v8a/" > arm64-libs.txt
           test -s arm64-libs.txt
-          cp "$APK" E7-Gear-v1.1.0-Fidelity.apk
-          sha256sum E7-Gear-v1.1.0-Fidelity.apk > E7-Gear-v1.1.0-Fidelity.apk.sha256
+          cp "$APK" E7-Gear-v1.1.1-Artifacts.apk
+          sha256sum E7-Gear-v1.1.1-Artifacts.apk > E7-Gear-v1.1.1-Artifacts.apk.sha256
       - uses: actions/upload-artifact@v4.6.2
         with:
-          name: E7-Gear-v1.1.0-Fidelity
+          name: E7-Gear-v1.1.1-Artifacts
           path: |
-            E7-Gear-v1.1.0-Fidelity.apk
-            E7-Gear-v1.1.0-Fidelity.apk.sha256
+            E7-Gear-v1.1.1-Artifacts.apk
+            E7-Gear-v1.1.1-Artifacts.apk.sha256
           if-no-files-found: error
       - uses: actions/upload-artifact@v4.6.2
         if: always()
         with:
-          name: fidelity-test-results
+          name: artifacts-test-results
           path: |
             app/build/test-results/
             core/build/test-results/

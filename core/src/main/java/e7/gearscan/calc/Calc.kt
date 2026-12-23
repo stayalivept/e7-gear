@@ -67,13 +67,13 @@ object Calc {
         }
         apply(gh.imprintType, cfg.exactImprint(gh, owned))
         gh.ee.firstOrNull()?.let { (t, v) -> apply(t, cfg.eeValue ?: if (cfg.maxBonuses) v else 0.0) }
-        val art = content.artifact(if (cfg.maxBonuses) artifactCode else cfg.artifact)
+        val art = content.artifact(if (cfg.maxBonuses) artifactCode else cfg.artifactCode(null, owned))
         val artifactMax = doubleArrayOf(art?.atk ?: 0.0, art?.hp ?: 0.0, art?.def ?: 0.0)
         for (i in 0..2) {
             add[i] += when {
                 cfg.maxBonuses -> artifactMax[i]
-                cfg.artifactStats[i].isFinite() && cfg.artifactStats[i] >= 0.0 -> cfg.artifactStats[i]
-                cfg.artifactLevel == 30 -> artifactMax[i]
+                cfg.calibrationCurrent(owned) && cfg.artifactStats[i].isFinite() && cfg.artifactStats[i] >= 0.0 -> cfg.artifactStats[i]
+                cfg.calibrationCurrent(owned) && cfg.artifactLevel == 30 -> artifactMax[i]
                 else -> 0.0
             }
         }

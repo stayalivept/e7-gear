@@ -49,11 +49,18 @@ class HeroConfig {
     /** Exact self-imprint bonus as a game value (fraction for %, flat otherwise). Null = scan/unknown. */
     var imprintOverride: Double? = null
     var artifactLevel: Int? = null
+    var artifactStatsKey: String? = null
     /** Exact displayed flat artifact ATK, HP, DEF. NaN = unavailable, not a guessed value. */
     val artifactStats = DoubleArray(3) { Double.NaN }
     /** Optional game base stats, before gear and bonuses, in Stat order. */
     val baseOverride = DoubleArray(8) { Double.NaN }
-    fun artifactCode(preset: String?): String? = artifact ?: preset.takeIf { maxBonuses }
+    fun artifactCode(preset: String?, owned: OwnedHero? = null): String? = artifact ?: if (maxBonuses) preset else owned?.scannedArtifactCode
+    fun calibrationCurrent(owned: OwnedHero?): Boolean = artifactStatsKey?.let { it == artifactCode(null, owned) }
+        ?: (artifact != null || owned?.scannedArtifactCode == null)
+    fun beginCalibration(owned: OwnedHero?) {
+        if (!calibrationCurrent(owned)) { artifactLevel = null; artifactStats.fill(Double.NaN) }
+        artifactStatsKey = artifactCode(null, owned)
+    }
     fun exactImprint(gh: GameHero, owned: OwnedHero?): Double = when {
         maxBonuses -> gh.imprintValue
         imprintOverride != null -> imprintOverride!!.takeIf { it.isFinite() && it >= 0.0 } ?: 0.0
@@ -72,6 +79,7 @@ class HeroConfig {
             put("maxBonuses", maxBonuses)
             put("imprintOverride", imprintOverride ?: JSONObject.NULL)
             put("artifactLevel", artifactLevel ?: JSONObject.NULL)
+            put("artifactStatsKey", artifactStatsKey ?: JSONObject.NULL)
             put("artifactStats", JSONArray(artifactStats.map { if (it.isFinite()) it else JSONObject.NULL }))
             put("baseOverride", JSONArray(baseOverride.map { if (it.isFinite()) it else JSONObject.NULL }))
             put("bonus", JSONArray(bonus.toList()))
@@ -89,6 +97,7 @@ class HeroConfig {
                 maxBonuses = o.optBoolean("maxBonuses", false)
                 imprintOverride = o.optDouble("imprintOverride").takeIf { it.isFinite() && it >= 0.0 }
                 artifactLevel = o.optInt("artifactLevel", -1).takeIf { it in 0..30 }
+                artifactStatsKey = o.optStringOrNull("artifactStatsKey")
                 o.optJSONArray("artifactStats")?.let { a -> for (i in artifactStats.indices) artifactStats[i] = a.optDouble(i).takeIf { it.isFinite() && it >= 0.0 } ?: Double.NaN }
                 o.optJSONArray("baseOverride")?.let { a -> for (i in baseOverride.indices) baseOverride[i] = a.optDouble(i).takeIf { it.isFinite() && it >= 0.0 } ?: Double.NaN }
                 o.optJSONArray("bonus")?.let { a -> for (i in 0 until minOf(a.length(), bonus.size)) bonus[i] = a.getDouble(i) }
