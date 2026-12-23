@@ -10,6 +10,6 @@ plugins {
 allprojects {
     repositories {
         google()
-        mavenCentral()
+        mavenCentral { url = uri("https://repo1.maven.org/maven2") }
     }
 }

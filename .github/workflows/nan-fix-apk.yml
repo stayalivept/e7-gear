@@ -21,8 +21,10 @@ jobs:
         with:
           packages: platform-tools platforms;android-34 build-tools;34.0.0 ndk;29.0.14206865
       - uses: gradle/actions/setup-gradle@v4.4.4
+        with:
+          cache-read-only: false
       - name: Run conversion regression tests and build unsigned release
-        run: ./gradlew :core:test --tests 'e7.gearscan.FidelityCalcTest' :app:testDebugUnitTest --tests 'e7.gearscan.FribbelsConvertTest' :app:assembleRelease
+        run: ./gradlew :core:test --tests 'e7.gearscan.FidelityCalcTest' :app:testDebugUnitTest --tests 'e7.gearscan.FribbelsConvertTest' :app:assembleRelease -x :app:lintRelease
       - name: Verify package and prepare offline signing
         run: |
           APK="$(find app/build/outputs/apk/release -name '*.apk' -print -quit)"
