@@ -90,4 +90,12 @@ class FidelityCalcTest {
         assertTrue(cfg.calibrationCurrent(b))
         assertEquals(1000.0, Calc.heroBase(game, cfg, "ef0002", content, b).fixed[0], 0.001)
     }
+    @Test fun artifactStatScalingUsesVerifiedGrowthAndRejectsNonIntegralCatalogueBase() {
+        assertEquals(16.0, Calc.artifactStatAtLevel(208.0, 0)!!, 0.001)
+        assertEquals(118.4, Calc.artifactStatAtLevel(208.0, 16)!!, 0.001)
+        assertEquals(84.6, Calc.artifactStatAtLevel(117.0, 21)!!, 0.001)
+        assertEquals(208.0, Calc.artifactStatAtLevel(208.0, 30)!!, 0.001)
+        assertEquals(null, Calc.artifactStatAtLevel(100.0, 16))
+        assertEquals(null, Calc.artifactStatAtLevel(208.0, 31))
+    }
 }

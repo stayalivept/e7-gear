@@ -73,7 +73,7 @@ object Calc {
             add[i] += when {
                 cfg.maxBonuses -> artifactMax[i]
                 cfg.calibrationCurrent(owned) && cfg.artifactStats[i].isFinite() && cfg.artifactStats[i] >= 0.0 -> cfg.artifactStats[i]
-                cfg.calibrationCurrent(owned) && cfg.artifactLevel == 30 -> artifactMax[i]
+                cfg.calibrationCurrent(owned) && cfg.artifactLevel != null -> artifactStatAtLevel(artifactMax[i], cfg.artifactLevel!!) ?: 0.0
                 else -> 0.0
             }
         }
@@ -101,6 +101,16 @@ object Calc {
         // auto: the skill that hits hardest at the hero's own base stats
         val skill = gh.skills.firstOrNull { it.n == cfg.request?.skill } ?: gh.skills.maxByOrNull { it.damage(fixed, 1.0, 1.0) }
         return HeroBase(base, fixed, mult, cfg.request?.rageDamage == true, skill)
+    }
+
+    /** Artifact stats scale from +0 by 1 + 0.4 * enhancement. Require an integral +0
+     * catalogue value (max / 13) before using it below +30; otherwise request exact manual input. */
+    fun artifactStatAtLevel(max: Double, level: Int): Double? {
+        if (!max.isFinite() || max < 0.0 || level !in 0..30) return null
+        if (level == 30) return max
+        val base = max / 13.0
+        if (kotlin.math.abs(base - kotlin.math.round(base)) > 1e-8) return null
+        return kotlin.math.round(base) * (1.0 + 0.4 * level)
     }
 
     fun gearValue(

@@ -557,7 +557,7 @@ private fun BonusSheet(graph: AppGraph, heroId: Long) {
                     cfg.beginCalibration(h); cfg.artifactLevel = x.takeIf { it.isFinite() && it >= 0 && it <= 30 && it == kotlin.math.floor(it) }?.toInt(); graph.rev.bump()
                 }
             }
-            Text("Scan: ${h.scannedArtifactCode?.let { graph.content.content.artifact(it)?.name ?: it } ?: "no linked artifact"}. Level/stats are not yet inferred from experience. At +30 the selected artifact's catalogue stats are used. At other levels enter its exact ATK/HP/DEF; blanks contribute zero. Explicit values override catalogue stats.", style = zen(11.sp, FontWeight.Medium, C.muted))
+            Text("Scan: ${h.scannedArtifactCode?.let { graph.content.content.artifact(it)?.name ?: it } ?: "no linked artifact"}. Level is not yet inferred from experience. Enter +0 to +30: known catalogue stats scale from +0 × (1 + 0.4 × level). For missing or incompatible catalogue data enter exact ATK/HP/DEF; explicit values override the formula.", style = zen(11.sp, FontWeight.Medium, C.muted))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("ATK", "HP", "DEF").forEachIndexed { index, label ->
                     Column(Modifier.weight(1f)) {
