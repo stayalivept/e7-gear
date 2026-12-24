@@ -109,4 +109,26 @@ class FidelityCalcTest {
         assertEquals(null, Calc.artifactStatAtLevel(100.0, 16))
         assertEquals(null, Calc.artifactStatAtLevel(208.0, 31))
     }
+    @Test fun resultSortingKeepsOriginalIndicesAndHandlesTies() {
+        val scores = listOf(20.0, 100.0, 20.0, null, Double.NaN, 5.0)
+        assertEquals(listOf(1, 0, 2, 5, 3, 4), e7.gearscan.opt.sortedResultIndices(scores, false))
+        assertEquals(listOf(5, 0, 2, 1, 3, 4), e7.gearscan.opt.sortedResultIndices(scores, true))
+        assertEquals(emptyList<Int>(), e7.gearscan.opt.sortedResultIndices(emptyList(), false))
+    }
+
+    @Test fun newStatGoalsUseTheirFinalStatAndPersist() {
+        val hb = Calc.heroBase(game, HeroConfig(), null, content, owned(null, null))
+        val stats = doubleArrayOf(1234.0, 10001.0, 876.0, 222.0, 78.0, 301.0, 95.0, 67.0, 90.0)
+        val goals = e7.gearscan.data.Goal.entries.filter { it.stat != null }
+        assertEquals(7, goals.size)
+        goals.forEach { goal ->
+            val req = e7.gearscan.data.Request().apply { this.goal = goal }
+            val copy = e7.gearscan.data.Request.fromJson(req.toJson())
+            assertEquals(goal, copy.goal)
+            val index = goal.stat!!.ordinal
+            val obj = e7.gearscan.opt.Objectives.of(copy, hb)
+            assertArrayEquals(intArrayOf(index), obj.uses)
+            assertEquals(stats[index], obj.eval(stats, 1.0, 1.0), 0.0001)
+        }
+    }
 }

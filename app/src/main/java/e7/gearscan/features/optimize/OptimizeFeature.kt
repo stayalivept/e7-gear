@@ -20,6 +20,7 @@ import e7.gearscan.opt.Build
 import e7.gearscan.opt.Ghost
 import e7.gearscan.opt.SearchRun
 import e7.gearscan.opt.Setup
+import e7.gearscan.opt.sortedResultIndices
 import e7.gearscan.state.Feature
 import e7.gearscan.state.Weight
 import e7.gearscan.state.WorkScope
@@ -60,8 +61,20 @@ class OptimizeFeature(ctx: FeatureContext, private val settings: SettingsFeature
     val limitMs = 15_000L
     val longLimitMs = 60_000L
 
-    /** With the "closest to targets" goal, results show match % unless another rating is picked. */
+    /** Presentation-only sorting; the search list and its original build indices stay intact. */
     var showMatch by mutableStateOf(true)
+    var sortAscending by mutableStateOf(false)
+
+    fun canSortMatch(s: SearchState): Boolean = heroes.request(s.heroId).targets.any { !it.isNaN() }
+
+    fun sortedIndices(s: SearchState): List<Int> {
+        if (s.running) return s.builds.indices.toList()
+        val byMatch = showMatch && canSortMatch(s)
+        val scores = s.builds.map { b ->
+            if (byMatch) heroes.matchOf(s.heroId, b)?.pct?.toDouble() else b.rating(settings.showRating)
+        }
+        return sortedResultIndices(scores, sortAscending)
+    }
 
     var search: SearchState? by mutableStateOf(null)
 
@@ -72,13 +85,17 @@ class OptimizeFeature(ctx: FeatureContext, private val settings: SettingsFeature
         val id = heroes.team.firstOrNull() ?: return
         val setup = heroes.setup(id) ?: return
         val cur = setup.build(setup.current().values.toList())
+        sortAscending = false
+        showMatch = setup.req.goal == Goal.TARGETS && setup.req.targets.any { !it.isNaN() }
         settings.showRating =
             when (setup.req.goal) {
                 Goal.EHP -> Rating.EHP
                 Goal.SPEED -> Rating.SPD
                 Goal.CP -> Rating.CP
                 Goal.GEAR_SCORE -> Rating.GS
-                else -> if (settings.showRating in listOf(Rating.EHP, Rating.SPD, Rating.CP, Rating.GS)) Rating.DMG else settings.showRating
+                Goal.TARGETS -> Rating.GS
+                Goal.DAMAGE -> Rating.DMG
+                else -> Rating.valueOf(requireNotNull(setup.req.goal.stat).name)
             }
         val r = SearchRun(setup, 50)
         search = SearchState(id, current = cur, limitMs = limit)

@@ -6,6 +6,7 @@ import org.json.JSONObject
 enum class Goal(
     val label: String,
     val short: String,
+    val stat: Stat? = null,
 ) {
     TARGETS("closest to targets", "Targets"),
     DAMAGE("max damage", "Damage"),
@@ -13,6 +14,13 @@ enum class Goal(
     SPEED("max speed", "Speed"),
     CP("max CP", "CP"),
     GEAR_SCORE("max gear score", "Gear score"),
+    ATTACK("max attack", "Attack", Stat.ATK),
+    HEALTH("max health", "Health", Stat.HP),
+    DEFENSE("max defense", "Defense", Stat.DEF),
+    CRIT_CHANCE("max crit chance", "Crit chance", Stat.CR),
+    CRIT_DAMAGE("max crit damage", "Crit damage", Stat.CD),
+    EFFECTIVENESS("max effectiveness", "Effectiveness", Stat.EFF),
+    RESISTANCE("max effect resistance", "Resistance", Stat.RES),
 }
 
 /** Extra bonus stats on top of base, imprint, EE and artifact. */

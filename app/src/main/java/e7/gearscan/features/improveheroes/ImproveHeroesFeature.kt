@@ -390,6 +390,7 @@ class ImproveHeroesFeature(ctx: FeatureContext, private val contentFeature: Cont
                     Goal.DAMAGE -> "+${one(100 * d / kotlin.math.abs(v0))}% damage"
                     Goal.EHP -> "+${one(100 * d / kotlin.math.abs(v0))}% EHP"
                     Goal.CP -> "+${one(100 * d / kotlin.math.abs(v0))}% CP"
+                    else -> "+${one(d)} ${req.goal.short.lowercase()}"
                 }
             }
             val picks = byHero[h.id].orEmpty().filter { it.piece !in marks.cleared && box?.itemsById?.containsKey(it.piece) != false }

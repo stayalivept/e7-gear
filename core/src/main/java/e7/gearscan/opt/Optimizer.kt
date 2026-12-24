@@ -166,6 +166,18 @@ object Objectives {
         }
     }
 
+    /** A single final stat, using the same constraints and admissible search bounds as all other goals. */
+    fun stat(stat: Stat) =
+        object : Objective {
+            override val uses = intArrayOf(stat.ordinal)
+
+            override fun eval(
+                s: DoubleArray,
+                dmgMult: Double,
+                pen: Double,
+            ) = s[stat.ordinal]
+        }
+
     fun of(
         req: Request,
         hb: HeroBase,
@@ -177,8 +189,27 @@ object Objectives {
             Goal.SPEED -> if (req.targets.any { !it.isNaN() }) speedThenTargets(req, hb) else speed()
             Goal.CP -> cp()
             Goal.GEAR_SCORE -> gearScore()
+            else -> stat(requireNotNull(req.goal.stat))
         }
 }
+
+/** Original build indices, sorted stably; unavailable scores always go last in either direction. */
+fun sortedResultIndices(
+    scores: List<Double?>,
+    ascending: Boolean,
+): List<Int> =
+    scores.indices.sortedWith(
+        Comparator { a, b ->
+            val x = scores[a]?.takeIf { it.isFinite() }
+            val y = scores[b]?.takeIf { it.isFinite() }
+            when {
+                x == null && y == null -> a.compareTo(b)
+                x == null -> 1
+                y == null -> -1
+                else -> (if (ascending) x.compareTo(y) else y.compareTo(x)).takeIf { it != 0 } ?: a.compareTo(b)
+            }
+        },
+    )
 
 class Build(
     val items: List<Item>,
@@ -240,12 +271,12 @@ class Setup(
     fun modWanted(): Set<GearStat> {
         val fromTargets = Stat.entries.filter { req.weights[it.ordinal] > 0 && !req.targets[it.ordinal].isNaN() }
         val stats =
-            fromTargets.ifEmpty {
+            req.goal.stat?.let { listOf(it) } ?: fromTargets.ifEmpty {
                 when (req.goal) {
                     Goal.DAMAGE -> listOf(Stat.ATK, Stat.CR, Stat.CD)
                     Goal.EHP -> listOf(Stat.HP, Stat.DEF)
                     Goal.SPEED -> listOf(Stat.SPD)
-                    else -> Stat.entries
+                    else -> req.goal.stat?.let { listOf(it) } ?: Stat.entries
                 }
             }
         return stats

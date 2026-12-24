@@ -807,7 +807,7 @@ private fun GoalsSheet(graph: AppGraph, heroId: Long) {
             Card(shadow = if (on) C.pink else null, radius = 14.dp, border = 2.dp, bg = if (on) C.lightPink else C.card,
                 onClick = { req.goal = g; graph.rev.bump() }) {
                 Text(g.label.replaceFirstChar { it.uppercase() }, style = dela(14.sp))
-                Text(desc.getValue(g), style = zen(11.sp, FontWeight.Medium, C.muted))
+                Text(desc[g] ?: "Highest final ${g.stat?.label?.lowercase()} while meeting your sets, minimums and maximums.", style = zen(11.sp, FontWeight.Medium, C.muted))
                 val skills = graph.heroes.hero(heroId)?.let { graph.heroes.gameHero(it) }?.skills.orEmpty()
                 if (g == Goal.DAMAGE && skills.isNotEmpty()) {
                     VSpace(6.dp)
@@ -826,11 +826,11 @@ private fun GoalsSheet(graph: AppGraph, heroId: Long) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ShowSheet(graph: AppGraph) {
-    SheetBody("Show") {
-        Text("The number on each result card. Results stay ranked by the goal.", style = zen(12.sp, FontWeight.Medium, C.muted))
+    SheetBody("Sort by") {
+        Text("Reorder the builds already found. Change Goal and search again for the best builds by another attribute.", style = zen(12.sp, FontWeight.Medium, C.muted))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Rating.entries.forEach { r ->
-                Pill(r.label, selected = graph.settings.showRating == r, onClick = { graph.settings.showRating = r; graph.store.saveNow(); graph.nav.sheet = null })
+                Pill(r.label, selected = graph.settings.showRating == r, onClick = { graph.settings.showRating = r; graph.optimize.showMatch = false; graph.store.saveNow(); graph.nav.sheet = null })
             }
         }
     }

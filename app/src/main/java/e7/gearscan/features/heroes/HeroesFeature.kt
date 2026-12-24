@@ -226,6 +226,7 @@ class HeroesFeature(ctx: FeatureContext, private val contentFeature: ContentFeat
             Goal.DAMAGE -> "+${one(100 * d / kotlin.math.abs(v0))}% damage"
             Goal.EHP -> "+${one(100 * d / kotlin.math.abs(v0))}% EHP"
             Goal.CP -> "+${one(100 * d / kotlin.math.abs(v0))}% CP"
+            else -> "+${one(d)} ${req.goal.short.lowercase()}"
         }
     }
 

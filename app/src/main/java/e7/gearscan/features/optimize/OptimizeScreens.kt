@@ -261,7 +261,8 @@ internal fun LooksFor(graph: AppGraph, h: OwnedHero, req: Request) {
 }
 
 fun focusRating(goal: Goal) = when (goal) {
-    Goal.EHP -> Rating.EHP; Goal.SPEED -> Rating.SPD; Goal.CP -> Rating.CP; Goal.GEAR_SCORE -> Rating.GS; else -> Rating.DMG
+    Goal.EHP -> Rating.EHP; Goal.SPEED -> Rating.SPD; Goal.CP -> Rating.CP; Goal.GEAR_SCORE -> Rating.GS
+    else -> goal.stat?.let { Rating.valueOf(it.name) } ?: Rating.DMG
 }
 
 fun ratingText(r: Rating, v: Double) = when (r) {
@@ -280,8 +281,9 @@ fun ResultsScreen(graph: AppGraph) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(s.running) { while (s.running) { now = System.currentTimeMillis(); delay(100) } }
     val r = graph.settings.showRating
-    val byMatch = req.goal == Goal.TARGETS && graph.optimize.showMatch
-    Frame(graph, Screen.Optimize, primary = if (s.builds.isEmpty()) null else Action("Compare #1") { graph.nav.go(Screen.Compare(0)) }) {
+    val byMatch = graph.optimize.canSortMatch(s) && graph.optimize.showMatch
+    val sorted = graph.optimize.sortedIndices(s)
+    Frame(graph, Screen.Optimize, primary = if (sorted.isEmpty()) null else Action("Compare #1") { graph.nav.go(Screen.Compare(sorted.first())) }) {
         BackToPrevious()
         if (s.historyAt != 0L) HistoryNote(s.historyAt)
         ScreenTitle("Best 50") { ScanChip(graph.scan.scannedLabel(), graph.scan.phase != ScanPhase.IDLE) { if (graph.scan.phase != ScanPhase.IDLE) graph.nav.go(Screen.Capture) else graph.nav.go(Screen.ScanData) } }
@@ -307,14 +309,19 @@ fun ResultsScreen(graph: AppGraph) {
         } else {
             // wraps rather than cut a pill at 353 dp with a large font
             androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("SHOW", style = zen(12.sp, color = C.muted).copy(letterSpacing = 0.7.sp), modifier = Modifier.align(Alignment.CenterVertically))
-                val targets = req.goal == Goal.TARGETS
+                Text("SORT BY", style = zen(12.sp, color = C.muted).copy(letterSpacing = 0.7.sp), modifier = Modifier.align(Alignment.CenterVertically))
+                val targets = graph.optimize.canSortMatch(s)
                 val main = if (targets) listOf(Rating.DMG, Rating.SPD, Rating.EHP) else listOf(Rating.DMG, Rating.SPD, Rating.CP, Rating.EHP)
                 if (targets) Pill("Match", selected = byMatch, onClick = { graph.optimize.showMatch = true })
                 main.forEach { x -> Pill(when (x) { Rating.DMG -> "Damage"; Rating.SPD -> "Speed"; else -> x.short }, selected = !byMatch && r == x,
                     onClick = { graph.settings.showRating = x; graph.optimize.showMatch = false; graph.store.saveNow() }) }
                 Pill(if (byMatch || r in main) "+${Rating.entries.size - main.size}" else r.short, selected = !byMatch && r !in main,
-                    onClick = { graph.optimize.showMatch = false; graph.nav.sheet = Sheet(SheetKind.SHOW, h.id) })
+                    onClick = { graph.nav.sheet = Sheet(SheetKind.SHOW, h.id) })
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Pill(if (graph.optimize.sortAscending) "↑ Low to high" else "↓ High to low", selected = true,
+                    onClick = { graph.optimize.sortAscending = !graph.optimize.sortAscending })
+                Text("Sorts found builds only", style = zen(11.sp, color = C.muted), modifier = Modifier.weight(1f))
             }
         }
         // history and other finished lists without a ghost run have nothing to report there
@@ -354,13 +361,13 @@ fun ResultsScreen(graph: AppGraph) {
                 }
             }
         }
-        s.builds.forEachIndexed { i, b -> ResultCard(graph, i, b, cur, r, req, if (byMatch) h.id else null) }
+        sorted.forEachIndexed { rank, sourceIndex -> ResultCard(graph, rank, sourceIndex, s.builds[sourceIndex], cur, r, req, if (byMatch) h.id else null) }
         if (s.running) for (i in s.builds.size until 4) SkeletonCard(i)
         if (!s.running && s.builds.isNotEmpty()) {
             Text(when {
                 s.timedOut -> "Stopped at ${s.limitMs / 1000} s: these are the best builds found so far."
                 s.cancelled -> "Cancelled: these are the best builds found so far."
-                else -> "Complete: no other build of your gear beats #${s.builds.size} under these rules."
+                else -> "Search complete for the selected goal · ${s.builds.size} builds. Change Goal to search for a different maximum."
             }, style = zen(11.sp, FontWeight.Medium, C.muted))
         }
     }
@@ -414,7 +421,7 @@ private fun GhostBand(graph: AppGraph, s: e7.gearscan.features.optimize.SearchSt
                 s.ghostRunning && none -> "Looking for one ghost piece that meets the rules…"
                 s.ghostRunning -> "Looking for the best ghost piece…"
                 none -> "Even one ghost piece can't meet these rules"
-                else -> "No single ghost piece beats #1"
+                else -> "No single ghost piece improves the search goal"
             }, style = zen(12.sp, color = C.blue), modifier = Modifier.weight(1f))
             ChevronSlot(g != null, C.blue)
         }
@@ -424,12 +431,12 @@ private fun GhostBand(graph: AppGraph, s: e7.gearscan.features.optimize.SearchSt
             val gm = matchHero?.let { graph.heroes.matchOf(it, g)?.pct }; val bm = matchHero?.let { graph.heroes.matchOf(it, best)?.pct }
             if (gm != null && bm != null) {
                 Text((if (gm >= bm) "+" else "−") + "${Math.abs(gm - bm)}%", style = dela(18.sp, C.blue))
-                Text("match over #1" + if (Math.abs(spd) >= 1) ", ${fmtSigned(spd)} spd" else "", style = zen(12.sp, color = C.blue),
+                Text("match vs goal-best" + if (Math.abs(spd) >= 1) ", ${fmtSigned(spd)} spd" else "", style = zen(12.sp, color = C.blue),
                     modifier = Modifier.padding(bottom = 2.dp))
             } else {
                 val gain = g.rating(r) - best.rating(r)
                 Text(fmtSigned(gain), style = dela(18.sp, C.blue))
-                Text("${r.short.lowercase()}${if (r != Rating.SPD && Math.abs(spd) >= 1) ", ${fmtSigned(spd)} spd" else ""} over #1", style = zen(12.sp, color = C.blue),
+                Text("${r.short.lowercase()}${if (r != Rating.SPD && Math.abs(spd) >= 1) ", ${fmtSigned(spd)} spd" else ""} vs goal-best", style = zen(12.sp, color = C.blue),
                     modifier = Modifier.padding(bottom = 2.dp))
             }
         } else if (g != null) Text(claims("Meets every rule · tap to see it"), style = zen(12.sp, color = C.blue))
@@ -439,10 +446,10 @@ private fun GhostBand(graph: AppGraph, s: e7.gearscan.features.optimize.SearchSt
 }
 
 @Composable
-private fun ResultCard(graph: AppGraph, i: Int, b: Build, cur: Build?, r: Rating, req: Request, matchHero: Long? = null) {
+private fun ResultCard(graph: AppGraph, i: Int, sourceIndex: Int, b: Build, cur: Build?, r: Rating, req: Request, matchHero: Long? = null) {
     val shape = RoundedCornerShape(14.dp)
     Row(Modifier.fillMaxWidth().then(if (i == 0) Modifier.hardShadow(C.pink, 4.dp, 4.dp, 14.dp) else Modifier)
-        .clip(shape).background(C.card).then(if (i == 0) Modifier.halftone() else Modifier).border(2.5.dp, C.edge, shape).tap { graph.nav.go(Screen.Compare(i)) }
+        .clip(shape).background(C.card).then(if (i == 0) Modifier.halftone() else Modifier).border(2.5.dp, C.edge, shape).tap { graph.nav.go(Screen.Compare(sourceIndex)) }
         .padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         RankChip(i + 1)
@@ -497,6 +504,7 @@ fun CompareScreen(graph: AppGraph, index: Int, poolHero: Long?, review: Boolean 
     val s = graph.optimize.search
     val heroId = poolHero ?: s?.heroId ?: return
     val b = (if (poolHero != null) graph.pool.state?.builds?.get(poolHero) else s?.builds?.getOrNull(index)) ?: return
+    val displayRank = s?.let { graph.optimize.sortedIndices(it).indexOf(index).takeIf { rank -> rank >= 0 }?.plus(1) } ?: (index + 1)
     val cur = if (poolHero != null) graph.heroes.currentBuild(heroId) else s?.current
     val teamHero = poolHero
     val req = graph.heroes.request(heroId)
@@ -514,7 +522,7 @@ fun CompareScreen(graph: AppGraph, index: Int, poolHero: Long?, review: Boolean 
                 if (next != null) graph.nav.replace(Screen.PoolReview(next)) else graph.nav.back()
             }
         } else Action("Show over game") {
-            if (!graph.overGame.show(heroId, b, if (teamHero != null) heroName else "$heroName #${index + 1}",
+            if (!graph.overGame.show(heroId, b, if (teamHero != null) heroName else "$heroName #$displayRank",
                     if (readOnly) graph.history.flag(startedAt) else null)) graph.nav.go(Screen.OverlayIntro)
         },
         secondary = if (review) {
@@ -537,7 +545,7 @@ fun CompareScreen(graph: AppGraph, index: Int, poolHero: Long?, review: Boolean 
         if (teamHero != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             graph.heroes.hero(heroId)?.let { Face(graph.heroes.face(it), 44.dp) }
             FitText(graph.heroes.hero(heroId)?.let(graph.heroes::heroName) ?: "Build", TitleStyle, Modifier.weight(1f))
-        } else ScreenTitle("Build #${index + 1}")
+        } else ScreenTitle("Build #$displayRank")
         Card(padding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
             CompareRow(null, "STAT", "NOW", "NEW", "Δ", header = true)
             for (st in Stat.entries) {
